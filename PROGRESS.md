@@ -1,6 +1,6 @@
 # Project Status
 
-**Last updated**: 2026-11-06 (Ask Naunas knows everything + card answers, vault sync)
+**Last updated**: 2026-12-11 (studio drop takes ready-made captions)
 **State**: Dashboard UX overhaul live in production (merged from `ux-overhaul`, 8 batches, 17/17 e2e suites, deploy Ready 2026-10-23). The Client System funnel is live end to end (capture → sequences → booking → brief → deposit → onboarding, Telegram alerts, daily health, Monday scoreboard, daily Claude operator). Productised: one config (src/config/funnel.ts) + docs/client-system/RUNBOOK.md + scripts/funnel-test.mjs. Instagram webhook built, inert until the Meta app exists.
 
 ## Next steps

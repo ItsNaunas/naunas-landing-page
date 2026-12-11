@@ -25,7 +25,9 @@ export async function suggestSlot(): Promise<Date> {
   return nextFreeSlot(taken, FUNNEL.content.defaultTimes[0], FUNNEL.content.usTz);
 }
 
-export type Drop = { media: Media; idea?: string; transcript?: string; layer?: string; industry?: string };
+/** Captions written in the studio (edits/<name>/caption.md). When given, they are used as-is and the AI doesn't write any. */
+export type StudioCaptions = { linkedin?: { text: string; firstComment?: string }; instagram?: string; tiktok?: string };
+export type Drop = { media: Media; idea?: string; transcript?: string; layer?: string; industry?: string; captions?: StudioCaptions };
 
 export async function createFromStudio(d: Drop) {
   const p = newPost((d.idea ?? '').slice(0, 5000));
@@ -40,8 +42,18 @@ export async function createFromStudio(d: Drop) {
   p.channels.tiktok.enabled = video && !!process.env.TIKTOK_CLIENT_KEY;
 
   let drafted = false;
+  const cap = d.captions;
+  if (cap && (cap.linkedin?.text || cap.instagram || cap.tiktok)) {
+    const { getCampaigns, DEFAULT_CAMPAIGN } = await import('@/lib/campaigns');
+    const camp = (await getCampaigns()).find((c) => c.active) ?? DEFAULT_CAMPAIGN;
+    if (cap.linkedin?.text) { p.channels.linkedin.text = cap.linkedin.text.slice(0, 3000); p.channels.linkedin.firstComment = (cap.linkedin.firstComment ?? '').slice(0, 500); }
+    if (cap.instagram) { p.channels.instagram.caption = cap.instagram.slice(0, 2200); p.channels.instagram.campaignId = camp.id; }
+    if (cap.tiktok) p.channels.tiktok.caption = cap.tiktok.slice(0, 2200);
+    if (!p.master.idea) p.master.idea = (cap.instagram ?? cap.linkedin?.text ?? cap.tiktok ?? '').split('\n')[0].slice(0, 200);
+    drafted = true;
+  }
   const { aiReady } = await import('@/lib/ai');
-  if (aiReady() && (p.master.idea.trim().length >= 20 || p.master.transcript?.trim())) {
+  if (!drafted && aiReady() && (p.master.idea.trim().length >= 20 || p.master.transcript?.trim())) {
     try {
       const [{ adapt }, { getCampaigns, DEFAULT_CAMPAIGN }] = await Promise.all([import('@/lib/adapt'), import('@/lib/campaigns')]);
       const camp = (await getCampaigns()).find((c) => c.active) ?? DEFAULT_CAMPAIGN;
