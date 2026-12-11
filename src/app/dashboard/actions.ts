@@ -560,6 +560,20 @@ export async function checkContentPost(id: string): Promise<{ issues: Issue[] }>
 }
 
 /** AI drafts for every channel from the saved idea + transcript. Returned to the editor; nothing is saved or posted. */
+/** Speech-to-text for the composer: the browser uploaded the video's audio to content/audio/; returns the words. */
+export async function transcribeAudio(path: string): Promise<{ error?: string; text?: string }> {
+  await requireSession();
+  if (!/^content\/audio\/[\w.-]+$/.test(path)) return { error: 'Bad audio path' };
+  const { aiReady, transcribeBlob } = await import('@/lib/ai');
+  if (!aiReady()) return { error: 'OPENAI_API_KEY is not set in Vercel.' };
+  try {
+    const text = await transcribeBlob(path);
+    return text ? { text } : { error: 'No speech found in the video.' };
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : 'Transcription failed' };
+  }
+}
+
 export async function adaptContent(id: string): Promise<{ error?: string; result?: import('@/lib/adapt').Adapted }> {
   await requireSession();
   const { aiReady } = await import('@/lib/ai');

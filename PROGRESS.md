@@ -1,6 +1,6 @@
 # Project Status
 
-**Last updated**: 2026-12-11 (TikTok login fix, dashboard speed)
+**Last updated**: 2026-12-11 (TikTok login fix, dashboard speed, auto-transcribe)
 **State**: Dashboard UX overhaul live in production (merged from `ux-overhaul`, 8 batches, 17/17 e2e suites, deploy Ready 2026-10-23). The Client System funnel is live end to end (capture → sequences → booking → brief → deposit → onboarding, Telegram alerts, daily health, Monday scoreboard, daily Claude operator). Productised: one config (src/config/funnel.ts) + docs/client-system/RUNBOOK.md + scripts/funnel-test.mjs. Instagram webhook built, inert until the Meta app exists.
 
 ## Next steps
@@ -62,6 +62,7 @@
 ### 2026-12-11 (TikTok login fix, dashboard speed)
 - TikTok "scope" error on Connect: Vercel still had the sandbox client key (never swapped on 28 Oct); the app's scopes have no `video.publish` (Direct Post toggle was off). Naufal set production key + secret and `TIKTOK_SCOPES=user.info.basic,user.info.profile,user.info.stats,video.list,video.upload`. Direct Post toggled on / pending TikTok review: until then Publish to TikTok fails; once approved, delete TIKTOK_SCOPES, redeploy, reconnect.
 - Speed: Today no longer runs the live health checks on every load (SMTP verify, IMAP login, 8+ API calls); it reads the newest of meta/health.json (cron) and meta/health-live.json (written by each System page visit, lib/health lastChecks/runAndSaveChecks). Layout badge counts + undo bar stream in behind Suspense so the shell and skeleton show at once. Logo is a Link (no full reload). Slowness on 11 Dec was mostly the Zanzibar line (vercel.com itself 12 s).
+- Auto-transcribe in the post editor: picking a video with no transcript pulls the speech out in the browser (lib/speechAudio: Web Audio decode → 16 kHz mono WAV, ~32 KB/s, 12-min cap), uploads it to Blob content/audio/, server action transcribeAudio → lib/ai transcribeBlob (OpenAI gpt-4o-mini-transcribe, override OPENAI_TRANSCRIBE_MODEL; WAV deleted after), fills the transcript, then drafts all 3 channels if they're empty. "Transcribe from the video" button for posts that already have one. Tested in Edge: 162 MB / 91 s clip → 2.8 MB WAV in 0.6 s, local Whisper read it cleanly. The OpenAI call itself is only provable on prod (no local key).
 ### 2026-11-06 (Ask Naunas knows the whole business, card answers, vault sync)
 - One home per fact (same day): vault-sync reads each repo's PROGRESS.md from its main branch (git show origin/HEAD), ignores the vault's mirrored Build progress copy, sends the note's edit date and drift issues (missing repo/PROGRESS.md, no date, 3+ commits behind). Assistant: source order live > PROGRESS.md > vault, newer first, say conflicts; vault lines carry note date, build date and DRIFT. System > Notes and build logs + a low flag. Vault AGENTS.md and sync routine step 5b changed to pointer-only (no copy).
 - lib/assistantData: PROGRESS.md digest (state, open next steps, recent sessions), last health run with checks, 7-day activity, vault summary store with key redaction. /api/health stores the checks array.

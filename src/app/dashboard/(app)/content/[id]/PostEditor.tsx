@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { upload } from '@vercel/blob/client';
 import {
   saveContentPost, checkContentPost, publishContentNow, scheduleContent, cancelContentSchedule,
-  retryContentChannel, discardHeldTikTok, deleteContentDraft, adaptContent, copyAsTextPost,
+  retryContentChannel, discardHeldTikTok, deleteContentDraft, adaptContent, copyAsTextPost, transcribeAudio,
 } from '../../../actions';
+import { speechWav } from '@/lib/speechAudio';
 import type { ContentPost, ChannelKey, Issue, Media } from '@/lib/content';
 import { FUNNEL } from '@/config/funnel';
 import { CopyButton } from '@/components/dashboard/client';
@@ -49,6 +50,11 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
   const [picker, setPicker] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const first = useRef(true);
+  // Latest post for async work (transcription finishes after several renders).
+  const postRef = useRef(post);
+  postRef.current = post;
+  /** The video picked in this session, so Transcribe doesn't download it again. */
+  const fileRef = useRef<File | null>(null);
 
   const locked = post.status === 'publishing';
   const ran = (['linkedin', 'instagram', 'tiktok'] as ChannelKey[]).some((c) => ['posted', 'failed', 'held'].includes(post.channels[c].status));
@@ -75,16 +81,18 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
   const [adapting, setAdapting] = useState(false);
   const hasText = !!(post.channels.linkedin.text || post.channels.instagram.caption || post.channels.tiktok.caption);
 
-  async function runAdapt() {
-    if (hasText && !window.confirm('Replace the current channel texts with fresh AI drafts?')) return;
+  /** `master` lets a fresh transcript be used before React has re-rendered; `auto` skips the replace prompt. */
+  async function runAdapt(master?: ContentPost['master'], auto = false) {
+    if (!auto && hasText && !window.confirm('Replace the current channel texts with fresh AI drafts?')) return;
+    const cur = postRef.current;
     setAdapting(true); setMsg(null);
     // Make sure the server has the latest idea/transcript before it writes from them.
-    await saveContentPost({ id: post.id, master: post.master, channels: post.channels, flags: post.flags, newsletterBlurb: post.newsletterBlurb ?? '', tags: post.tags });
-    const r = await adaptContent(post.id);
+    await saveContentPost({ id: cur.id, master: master ?? cur.master, channels: cur.channels, flags: cur.flags, newsletterBlurb: cur.newsletterBlurb ?? '', tags: cur.tags });
+    const r = await adaptContent(cur.id);
     setAdapting(false);
     if (r.error || !r.result) { setMsg({ tone: 'bad', text: r.error ?? 'Adapt failed' }); return; }
     const a = r.result;
-    const none = !post.channels.linkedin.enabled && !post.channels.instagram.enabled && !post.channels.tiktok.enabled;
+    const none = !cur.channels.linkedin.enabled && !cur.channels.instagram.enabled && !cur.channels.tiktok.enabled;
     setPost((p) => ({
       ...p,
       newsletterBlurb: a.newsletterBlurb,
@@ -97,7 +105,42 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
     }));
     setHooks({ linkedin: a.linkedin.hooks, instagram: a.instagram.hooks, tiktok: a.tiktok.hooks });
     setAiNote({ icp: a.icpNote, unsupported: a.unsupported });
-    setMsg({ tone: 'good', text: 'Drafted all three. Read them, swap hooks if you like, then publish.' });
+    setMsg({ tone: 'good', text: auto ? 'Transcribed the video and drafted all three from it. Read them, then publish.' : 'Drafted all three. Read them, swap hooks if you like, then publish.' });
+  }
+
+  // ---- Transcribe: the browser pulls the speech out of the video (small WAV), uploads it, OpenAI writes the words.
+  const [transcribing, setTranscribing] = useState<string | null>(null);
+  async function transcribe(src: Blob, name: string, draftAfter: boolean) {
+    setTranscribing('Pulling the audio out…'); setMsg(null);
+    try {
+      const { wav } = await speechWav(src);
+      setTranscribing('Transcribing…');
+      const up = await upload(`content/audio/${name.replace(/\.[^.]+$/, '')}.wav`, wav, { access: 'private', handleUploadUrl: '/dashboard/media/upload', contentType: 'audio/wav' });
+      const r = await transcribeAudio(up.pathname);
+      if (r.error || !r.text) throw new Error(r.error ?? 'Transcription failed');
+      const master = { ...postRef.current.master, transcript: r.text };
+      setMaster({ transcript: r.text });
+      const c = postRef.current.channels;
+      const empty = !(c.linkedin.text || c.instagram.caption || c.tiktok.caption);
+      if (draftAfter && empty && ctx.ai) { setTranscribing(null); await runAdapt(master, true); }
+      else setMsg({ tone: 'good', text: 'Transcript added from the video.' });
+    } catch (err) {
+      setMsg({ tone: 'bad', text: err instanceof Error ? err.message : 'Transcription failed' });
+    } finally { setTranscribing(null); }
+  }
+  async function transcribeCurrent() {
+    try {
+      const f = fileRef.current;
+      if (f) return await transcribe(f, f.name, false);
+      if (!ctx.previewUrl) { setMsg({ tone: 'bad', text: 'Can’t reach the stored video. Pick it again.' }); return; }
+      setTranscribing('Fetching the video…');
+      const res = await fetch(ctx.previewUrl);
+      if (!res.ok) throw new Error('Couldn’t fetch the stored video. Refresh the page and try again.');
+      await transcribe(await res.blob(), post.master.media?.name ?? 'video', false);
+    } catch (err) {
+      setTranscribing(null);
+      setMsg({ tone: 'bad', text: err instanceof Error ? err.message : 'Transcription failed' });
+    }
   }
 
   /** Swap the opening line (up to the first blank line) for another hook. */
@@ -125,6 +168,11 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
     const kind: Media['kind'] = f.type.startsWith('video/') ? 'video' : 'image';
     const url = URL.createObjectURL(f);
     setPreview({ url, kind });
+    // A new video with no transcript yet: transcribe it alongside the upload, then draft the channel texts.
+    if (kind === 'video') {
+      fileRef.current = f;
+      if (ctx.ai && !postRef.current.master.transcript?.trim()) void transcribe(f, f.name, true);
+    }
     const dims = await new Promise<{ w?: number; h?: number; d?: number }>((res) => {
       if (kind === 'video') { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => res({ w: v.videoWidth, h: v.videoHeight, d: v.duration }); v.onerror = () => res({}); v.src = url; }
       else { const i = new Image(); i.onload = () => res({ w: i.naturalWidth, h: i.naturalHeight }); i.onerror = () => res({}); i.src = url; }
@@ -210,11 +258,20 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
             <span className="text-xs text-white/65">The idea (your notes or master caption; each channel gets its own version below)</span>
             <textarea rows={6} disabled={locked} value={post.master.idea} onChange={(e) => setMaster({ idea: e.target.value })} placeholder="What’s this post about? The point, the story, the call to action." className={field} />
           </label>
-          <details className="rounded-lg border border-white/[0.08] px-3 py-2" open={!!post.master.transcript}>
+          <details className="rounded-lg border border-white/[0.08] px-3 py-2" open={!!post.master.transcript || !!transcribing}>
             <summary className="text-xs text-white/55 cursor-pointer">Transcript (optional: the AI writes from what you actually said){post.master.transcript ? ` · ${post.master.transcript.split(/\s+/).length} words` : ''}</summary>
             <div className="flex flex-col gap-2 mt-2">
               <textarea rows={4} disabled={locked} value={post.master.transcript ?? ''} onChange={(e) => setMaster({ transcript: e.target.value })} placeholder="Paste the transcript, or upload the .srt / .txt from the studio pipeline." className={field} />
-              {!locked && <label className="self-start text-xs text-white/55 hover:text-white cursor-pointer">Upload .srt / .vtt / .txt<input type="file" accept=".srt,.vtt,.txt,text/plain" className="sr-only" onChange={(e) => readTranscript(e.target.files?.[0])} /></label>}
+              {!locked && (
+                <div className="flex flex-wrap items-center gap-4">
+                  {ctx.ai && m?.kind === 'video' && (
+                    <button type="button" disabled={!!transcribing} onClick={transcribeCurrent} className="text-xs text-[#F2613F] hover:text-white disabled:opacity-60">
+                      {transcribing ?? (post.master.transcript?.trim() ? 'Transcribe the video again' : 'Transcribe from the video')}
+                    </button>
+                  )}
+                  <label className="text-xs text-white/55 hover:text-white cursor-pointer">Upload .srt / .vtt / .txt<input type="file" accept=".srt,.vtt,.txt,text/plain" className="sr-only" onChange={(e) => readTranscript(e.target.files?.[0])} /></label>
+                </div>
+              )}
             </div>
           </details>
           <div className="grid sm:grid-cols-2 gap-2">
@@ -233,7 +290,7 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
           </div>
           <div className="flex flex-wrap items-center gap-3">
             {ctx.ai
-              ? <button type="button" disabled={locked || adapting} onClick={runAdapt} className="rounded-lg border border-[#F2613F]/50 bg-[#F2613F]/10 px-3.5 py-1.5 text-sm text-[#ffb19e] hover:bg-[#F2613F]/20 disabled:opacity-40">{adapting ? 'Writing…' : '✨ Write all 3 with AI'}</button>
+              ? <button type="button" disabled={locked || adapting} onClick={() => runAdapt()} className="rounded-lg border border-[#F2613F]/50 bg-[#F2613F]/10 px-3.5 py-1.5 text-sm text-[#ffb19e] hover:bg-[#F2613F]/20 disabled:opacity-40">{adapting ? 'Writing…' : '✨ Write all 3 with AI'}</button>
               : <span className="text-xs text-white/55">AI drafting turns on with OPENAI_API_KEY.</span>}
             {aiNote?.icp && <span className="text-xs text-white/65">🎯 {aiNote.icp}</span>}
           </div>

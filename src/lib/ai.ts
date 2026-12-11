@@ -39,3 +39,30 @@ export async function aiSearchJSON<T>(question: string, name: string, schema: Re
   if (!text) throw new Error('OpenAI search returned nothing');
   return JSON.parse(text) as T;
 }
+
+/**
+ * Speech-to-text for the content composer. The browser pulls the audio out of the video (16 kHz mono WAV,
+ * lib/speechAudio.ts) and uploads it to the private Blob store; this reads it, sends it to OpenAI and deletes it.
+ * gpt-4o-mini-transcribe: about $0.003 a minute. OpenAI takes files up to 25 MB (about 13 minutes of this WAV).
+ */
+export async function transcribeBlob(path: string): Promise<string> {
+  if (!aiReady()) throw new Error('OPENAI_API_KEY is not set');
+  const { get, del } = await import('@vercel/blob');
+  try {
+    const blob = await get(path, { access: 'private', useCache: false });
+    if (!blob || blob.statusCode !== 200) throw new Error('The audio upload has gone. Try again.');
+    const audio = await new Response(blob.stream).blob();
+    const form = new FormData();
+    form.append('file', new File([audio], 'audio.wav', { type: 'audio/wav' }));
+    form.append('model', process.env.OPENAI_TRANSCRIBE_MODEL ?? 'gpt-4o-mini-transcribe');
+    form.append('response_format', 'json');
+    const res = await fetch('https://api.openai.com/v1/audio/transcriptions', {
+      method: 'POST', headers: { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: form,
+    });
+    const b = await res.json().catch(() => ({})) as { text?: string; error?: { message?: string } };
+    if (!res.ok) throw new Error(`OpenAI transcription → ${res.status}: ${b.error?.message ?? ''}`.trim());
+    return (b.text ?? '').trim();
+  } finally {
+    await del(path).catch(() => {});
+  }
+}

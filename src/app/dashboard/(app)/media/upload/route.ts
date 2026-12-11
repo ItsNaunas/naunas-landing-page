@@ -9,6 +9,7 @@ const RULES: Record<string, string[]> = {
   'tiktok/uploads/': ['video/mp4', 'video/quicktime', 'video/webm'],
   'linkedin/uploads/': ['video/mp4', 'image/jpeg', 'image/png', 'image/gif'],
   'content/media/': ['video/mp4', 'video/quicktime', 'image/jpeg', 'image/png'],
+  'content/audio/': ['audio/wav'], // speech pulled from a video for transcription (lib/speechAudio), deleted after
 };
 
 export async function POST(req: NextRequest) {
