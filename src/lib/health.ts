@@ -2,7 +2,7 @@ import { getMailer } from '@/lib/mailer';
 import { checkHubSpot } from '@/lib/hubspot';
 import { listAutomations, EXPECTED_AUTOMATIONS } from '@/lib/mailerlite';
 import { igMe, checkIgPublish } from '@/lib/instagram';
-import { storeReady, checkStore } from '@/lib/store';
+import { storeReady, checkStore, getJSON, putJSON } from '@/lib/store';
 import { checkInbox } from '@/lib/inbox';
 import { checkFathom } from '@/lib/fathom';
 import { checkApify } from '@/lib/apify';
@@ -20,6 +20,25 @@ const REQUIRED_ENV = [
 ];
 
 export type Check = { name: string; ok: boolean; detail?: string };
+
+// Running the checks live takes seconds (SMTP handshake, IMAP login, a call to every service), so the Today page
+// reads the last saved run instead: the daily cron writes meta/health.json, a System page visit writes
+// meta/health-live.json (kept apart so Automations still shows when the cron last ran). Newest wins.
+type SavedRun = { at?: string; checks?: Check[] };
+const LIVE_PATH = 'meta/health-live.json';
+
+export async function lastChecks(): Promise<Check[]> {
+  const [cron, live] = await Promise.all([getJSON<SavedRun>('meta/health.json', {}), getJSON<SavedRun>(LIVE_PATH, {})]);
+  const newest = Date.parse(live.at ?? '') > Date.parse(cron.at ?? '') ? live : cron;
+  return newest.checks ?? [];
+}
+
+/** Live run for the System page, saved so Today picks up the result. */
+export async function runAndSaveChecks(): Promise<Check[]> {
+  const checks = await runChecks();
+  await putJSON(LIVE_PATH, { at: new Date().toISOString(), checks }).catch(() => {});
+  return checks;
+}
 
 async function run(name: string, fn: () => Promise<string | void>): Promise<Check> {
   try {

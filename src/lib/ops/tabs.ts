@@ -2,7 +2,7 @@ import { STAGE, hubspotUrl } from '@/lib/hubspot';
 import { isTest } from '@/lib/scoreboard';
 import { listEvents, type OpsEvent } from '@/lib/events';
 import { getCampaigns, getStats } from '@/lib/campaigns';
-import { runChecks, type Check } from '@/lib/health';
+import { lastChecks, runAndSaveChecks, type Check } from '@/lib/health';
 import { getJSON, storeKind } from '@/lib/store';
 import { FUNNEL } from '@/config/funnel';
 import { DAY, num, ts, tally, monthStart, OPEN_STAGES, collector, connected, nowish, type RoutineReport } from './common';
@@ -29,7 +29,7 @@ export async function todayData(lastVisit: number) {
     safe('Won deals', src.searchDeals([STAGE.won], monthStart()), EMPTY),
     safe('Activity', listEvents(40), [] as OpsEvent[]),
     safe('Routine', reportsFor(FUNNEL.routine.logEmail, 1), [] as RoutineReport[]),
-    runChecks().catch(() => [] as Check[]),
+    lastChecks().catch(() => [] as Check[]),
     connected.cal() ? safe('Cal.com', src.calBookings('upcoming', 10), [] as CalBooking[]) : Promise.resolve(null),
   ]);
   // Imported LinkedIn connections aren't new leads (Leads shows them under Network), so they don't count here.
@@ -334,7 +334,7 @@ export async function automationsData(kind?: string) {
 }
 
 export async function systemData() {
-  return { checks: await runChecks(), integrations: integrations() };
+  return { checks: await runAndSaveChecks(), integrations: integrations() };
 }
 
 /** Which tools have keys set (Connections tab). No network calls. */
