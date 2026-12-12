@@ -116,7 +116,8 @@ check('Rep + and − work', li1 && li0);
 await page.locator('summary', { hasText: 'Settings' }).click();
 await act(page.getByRole('button', { name: 'Turn sending on' }));
 check('Sending toggle turns ON', read('outreach/settings.json')?.sending === true);
-await page.locator('summary', { hasText: 'Settings' }).click();
+// Buttons refresh the page in place now (no full reload), so the popover can still be open: only open it if closed.
+if (!(await page.getByRole('button', { name: 'Turn sending off' }).isVisible())) await page.locator('summary', { hasText: 'Settings' }).click();
 await act(page.getByRole('button', { name: 'Turn sending off' }));
 check('Sending toggle turns OFF', read('outreach/settings.json')?.sending === false);
 

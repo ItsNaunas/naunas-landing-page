@@ -1,6 +1,6 @@
 # Project Status
 
-**Last updated**: 2026-12-11 (TikTok login fix, dashboard speed, auto-transcribe)
+**Last updated**: 2026-12-12 (loading states across the dashboard)
 **State**: Dashboard UX overhaul live in production (merged from `ux-overhaul`, 8 batches, 17/17 e2e suites, deploy Ready 2026-10-23). The Client System funnel is live end to end (capture → sequences → booking → brief → deposit → onboarding, Telegram alerts, daily health, Monday scoreboard, daily Claude operator). Productised: one config (src/config/funnel.ts) + docs/client-system/RUNBOOK.md + scripts/funnel-test.mjs. Instagram webhook built, inert until the Meta app exists.
 
 ## Next steps
@@ -59,6 +59,10 @@
 - [ ] Decide whether Navbar/Footer/CtaBanner/RevenueCalculator "Book your free audit" CTAs should also route via /audit (currently still direct Calendly)
 
 ## Recent sessions
+### 2026-12-12 (loading states across the dashboard)
+- Tabs: (tabs)/loading.tsx in Content, Outreach, Pipeline, System, so the title + tab bar stay and only the body shows a skeleton (it used to freeze on the old tab). Page skeletons shaped like Today, Leads, Money and a post (components/dashboard/Skeletons; (app)/loading picks by path), generic for the rest.
+- Navigation: components/dashboard/NavProgress, a thin orange top bar from the click of any in-app link (shows after 120 ms), plus useLinkStatus spinners on sidebar/bottom-nav items and a pulsing underline on the clicked tab.
+- Buttons: ActionForm no longer does window.location.reload(); it router.refresh()es in a transition. The pressed button shows a spinner in place of its label (globals.css button[data-busy]), others grey out, the top bar runs, a faded row comes back if it stays. `reload` prop restores the old full reload per form if a screen ever goes stale (the 2026-10-21 reason). e2e: all 19 suites pass (e2e.mjs: Settings popover now stays open after a save, test opens it only if closed); e2e9/e2e12 flaked once on first dev compile, then passed on rerun, and pass on the old code too.
 ### 2026-12-11 (TikTok login fix, dashboard speed)
 - TikTok "scope" error on Connect: Vercel still had the sandbox client key (never swapped on 28 Oct); the app's scopes have no `video.publish` (Direct Post toggle was off). Naufal set production key + secret and `TIKTOK_SCOPES=user.info.basic,user.info.profile,user.info.stats,video.list,video.upload`. Direct Post toggled on / pending TikTok review: until then Publish to TikTok fails; once approved, delete TIKTOK_SCOPES, redeploy, reconnect.
 - Speed: Today no longer runs the live health checks on every load (SMTP verify, IMAP login, 8+ API calls); it reads the newest of meta/health.json (cron) and meta/health-live.json (written by each System page visit, lib/health lastChecks/runAndSaveChecks). Layout badge counts + undo bar stream in behind Suspense so the shell and skeleton show at once. Logo is a Link (no full reload). Slowness on 11 Dec was mostly the Zanzibar line (vercel.com itself 12 s).

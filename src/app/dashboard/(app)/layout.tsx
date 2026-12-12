@@ -14,6 +14,7 @@ import { logout } from '../actions';
 import { attention } from '@/lib/ops/attention';
 import { connected } from '@/lib/ops/common';
 import { AskNaunas, AskButton } from '@/components/dashboard/AskNaunas';
+import { NavProgress } from '@/components/dashboard/NavProgress';
 
 // Naunas Ops shell: grouped sidebar + top bar (search, refresh) on desktop; top bar + bottom tabs on mobile.
 // The session is checked here as well as in the proxy, so nothing under (app) renders without it.
@@ -47,6 +48,7 @@ export default async function OpsLayout({ children }: { children: React.ReactNod
   const hide = connected.stripe() ? [] : ['/dashboard/money'];
   return (
     <div className="min-h-screen md:grid md:grid-cols-[236px_1fr]">
+      <Suspense fallback={null}><NavProgress /></Suspense>
       <aside className="hidden md:flex flex-col gap-7 border-r border-white/[0.06] bg-[#0E0E0E] px-3 py-5 sticky top-0 h-screen overflow-y-auto">
         <div className="px-3"><Logo /></div>
         <Suspense fallback={<SideNav hide={hide} />}><SideNavLive hide={hide} /></Suspense>

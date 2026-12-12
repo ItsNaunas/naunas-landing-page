@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { LinkSpinner } from './NavProgress';
 
 const ICONS: Record<string, React.ReactNode> = {
   today: <path d="M4 5h16v15H4zM4 10h16M9 3v4M15 3v4" />,
@@ -73,6 +74,7 @@ export function SideNav({ badges = {}, hide = [] }: { badges?: Badges; hide?: st
                 <span className={active ? 'text-[#F2613F]' : ''}><Icon name={n.icon} /></span>
                 {n.label}
                 <Dot n={badges[n.href]} />
+                <LinkSpinner className={badges[n.href] ? '' : 'ml-auto'} />
               </Link>
             );
           })}
@@ -109,6 +111,7 @@ export function BottomNav({ badges = {}, hide = [] }: { badges?: Badges; hide?: 
           return (
             <Link key={href} href={href} aria-current={active ? 'page' : undefined} className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${active ? 'text-white' : 'text-white/60'}`}>
               <span className={active ? 'text-[#F2613F]' : ''}><Icon name={n.icon} size={20} /></span>{n.label}
+              <LinkSpinner className="absolute top-1.5 right-1/2 -mr-5" />
               {!!badges[href] && <span className="absolute top-1.5 left-1/2 ml-2 size-2 rounded-full bg-[#F2613F]" />}
             </Link>
           );

@@ -530,3 +530,13 @@ section#problem.problem-section-dark .problem-deck-card[data-deck-depth="3"] .pr
   outline-offset: 3px;
   border-radius: 4px;
 }
+
+/* ActionForm: the pressed button shows a spinner in place of its label (same width, so nothing shifts). */
+button[data-busy] { position: relative; color: transparent !important; }
+button[data-busy] > * { visibility: hidden; }
+button[data-busy]::after {
+  content: ''; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; border-radius: 9999px;
+  border: 2px solid rgba(255, 255, 255, 0.28); border-top-color: #F2613F; animation: btnspin 0.7s linear infinite;
+}
+@keyframes btnspin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { button[data-busy]::after { animation-duration: 2s; } }
