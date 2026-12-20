@@ -13,7 +13,6 @@ import { SchedulingTest } from '../SchedulingTest';
 import { qstashReady } from '@/lib/qstash';
 import { getJSON } from '@/lib/store';
 import { mediaLink } from '@/lib/mediaLink';
-import { DeleteDraftButton } from '../DeleteDraftButton';
 import { UseIdeaButton, RefreshMarketButton } from '../IdeaActions';
 import { getMarket, getWatchlist, laneText, LANES, type WatchEntry } from '@/lib/marketWatch';
 import { getLearning, MIN_POSTS } from '@/lib/contentLearning';
@@ -81,7 +80,8 @@ export default async function Content() {
   // Drafts ready for a decision (a studio drop, or media with a channel ticked) vs the rest; posted work on its own.
   const isWaiting = (r: IndexRow) => r.status === 'draft' && (r.source === 'studio' || (!!r.kind && Object.values(r.channels).some((s) => s && s !== 'off')));
   const waiting = rows.filter(isWaiting).slice(0, 6);
-  const drafts = rows.filter((r) => r.status === 'draft' && !isWaiting(r)).slice(0, 12);
+  const allWaiting = rows.filter(isWaiting).length;
+  const looseDrafts = rows.filter((r) => r.status === 'draft' && !isWaiting(r)).length;
   const recent = rows.filter((r) => r.status !== 'scheduled' && r.status !== 'draft').slice(0, 10);
   const [market, watch, learning] = demoOn() ? [null, [] as WatchEntry[], null] : await Promise.all([getMarket().catch(() => null), getWatchlist().catch(() => [] as WatchEntry[]), getLearning().catch(() => null)]);
   const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
@@ -94,7 +94,10 @@ export default async function Content() {
 
       {waiting.length > 0 && (
         <section aria-label="Waiting for you" className="flex flex-col gap-2">
-          <h2 className="text-sm font-medium text-white/80">Waiting for you <span className="text-white/55 tabular-nums">{waiting.length}</span></h2>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-medium text-white/80">Waiting for you <span className="text-white/55 tabular-nums">{allWaiting}</span></h2>
+            <Link href="/dashboard/content/drafts" className="text-xs text-[#ff8a6d] hover:text-white">Line them up, one a day →</Link>
+          </div>
           <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
             {waiting.map((r) => {
               const src = thumb(r);
@@ -121,6 +124,8 @@ export default async function Content() {
           </div>
         </section>
       )}
+
+      {looseDrafts > 0 && <p className="text-xs text-white/60 -my-1">{looseDrafts} unfinished draft{looseDrafts === 1 ? '' : 's'} in <Link href="/dashboard/content/drafts" className="text-[#ff8a6d] hover:text-white">Drafts</Link>.</p>}
 
       {/* This week */}
       <div className="grid lg:grid-cols-[1fr_260px] gap-3 md:gap-4">
@@ -176,23 +181,6 @@ export default async function Content() {
             : <Empty>Posts you publish from here show up with each channel’s result.</Empty>}
         </Card>
       </div>
-
-      {drafts.length > 0 && (
-        <Card title={`Drafts · ${drafts.length}`} pad={false}>
-          <ul className="divide-y divide-white/[0.05]">
-            {drafts.map((r) => (
-              <li key={r.id} className="flex items-center gap-2 pr-3">
-                <Link href={`/dashboard/content/${r.id}`} className="flex-1 min-w-0 px-5 py-2.5 flex items-center gap-3 hover:bg-white/[0.02]">
-                  <span className="text-xs text-white/60 w-[92px] shrink-0 tabular-nums">{ago(r.createdAt)}</span>
-                  <span className={`flex-1 min-w-0 truncate text-[13px] ${r.idea ? 'text-white/85' : 'text-white/55 italic'}`}>{r.idea || 'Empty draft'}</span>
-                </Link>
-                {r.inspiration && <a href={r.inspiration.url} {...linkProps} className="shrink-0 rounded-md px-2 py-1.5 text-xs text-[#ff8a6d] hover:text-white" title="Watch the post that inspired this">Inspo{r.inspiration.label ? ` ${r.inspiration.label}` : ''} ↗</a>}
-                <DeleteDraftButton id={r.id} label={r.idea || 'Empty draft'} />
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
 
       <div className="grid lg:grid-cols-3 gap-3 md:gap-4 items-start">
         <div className="lg:col-span-2 min-w-0">

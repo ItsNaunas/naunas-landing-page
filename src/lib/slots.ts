@@ -36,3 +36,19 @@ export function nextFreeSlot(taken: Date[], hhmm: string, tz: string, horizonDay
   }
   return nextAt(hhmm, tz);
 }
+
+/**
+ * One slot a day for `n` posts in a row, starting today when a quick-pick time is still ahead (the first one that is),
+ * skipping days that already have a post on. Content → Drafts lines the waiting drafts up with this.
+ */
+export function queueSlots(taken: Date[], n: number, times: readonly string[], tz: string, horizonDays = 30): Date[] {
+  const busy = new Set(taken.map((d) => dayIn(d, tz)));
+  const out: Date[] = [];
+  for (let i = 0; i <= horizonDays && out.length < n; i++) {
+    const at = times.map((t) => atOn(i, t, tz)).find((d) => d.getTime() > Date.now() + 30 * 60_000);
+    if (!at || busy.has(dayIn(at, tz))) continue;
+    out.push(at);
+    busy.add(dayIn(at, tz));
+  }
+  return out;
+}
