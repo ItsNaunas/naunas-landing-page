@@ -1,12 +1,13 @@
 import Link from 'next/link';
-import { getIndex, getPost, CHANNELS, CHANNEL_LABEL, type IndexRow, type ContentPost, type ChannelKey } from '@/lib/content';
+import { getIndex, getPost, CHANNELS, CHANNEL_LABEL, CHANNEL_CODE, type IndexRow, type ContentPost, type ChannelKey } from '@/lib/content';
 import { demoOn } from '@/lib/ops/demo';
-import { Card, Empty, Badge, ago, linkProps } from '@/components/dashboard/ui';
+import { Card, Empty, ago, linkProps } from '@/components/dashboard/ui';
 import { mediaLink } from '@/lib/mediaLink';
 import { queueSlots } from '@/lib/slots';
 import { FUNNEL } from '@/config/funnel';
 import { DeleteDraftButton } from '../../DeleteDraftButton';
-import { ScheduleDraftButton, ScheduleAllButton } from '../../QueueButtons';
+import { ScheduleAllButton } from '../../QueueButtons';
+import { DraftGrid, type DraftCard } from '../../DraftGrid';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,7 +23,8 @@ const captionOf = (p: ContentPost, c: ChannelKey) => (c === 'linkedin' ? p.chann
 
 /**
  * Content → Drafts: every draft in one place. The ready ones (video + captions) are lined up one a day from the
- * next free day, oldest first, with the video and all three captions readable here; the rest are loose ideas.
+ * next free day, oldest first, as small cards (DraftGrid); opening one shows the video and a tab per channel. The
+ * rest are loose ideas.
  */
 export default async function Drafts() {
   const rows = demoOn() ? [] : await getIndex().catch(() => [] as IndexRow[]);
@@ -34,73 +36,36 @@ export default async function Drafts() {
   const src = (r: IndexRow) => { try { return r.media ? mediaLink(r.media, 4 * 3600).replace(FUNNEL.site, '') : undefined; } catch { return undefined; } };
   const queue = ready.flatMap((r, i) => (slots[i] ? [{ id: r.id, at: slots[i].toISOString(), idea: r.idea || 'Untitled' }] : []));
 
+  const cards: DraftCard[] = ready.map((r, i) => {
+    const p = posts[i];
+    const at = slots[i];
+    const texts = p ? CHANNELS.map((c) => captionOf(p, c)) : [];
+    return {
+      id: r.id, n: i + 1, kind: r.kind, src: src(r), studio: r.source === 'studio', added: ago(r.createdAt),
+      // No idea written (a video uploaded straight into a post): name it by its first caption line.
+      title: r.idea || texts.find((t) => t.trim())?.trim().split('\n')[0].slice(0, 120) || 'Untitled',
+      at: at?.toISOString(), when: at ? fmt(at) : undefined, usTime: at ? time(at, US) : undefined, ownerTime: at ? time(at, TZ) : undefined,
+      channels: CHANNELS.map((c, k) => ({
+        key: c, label: CHANNEL_LABEL[c], code: CHANNEL_CODE[c].toUpperCase(), on: p ? p.channels[c].enabled : !!r.channels[c] && r.channels[c] !== 'off',
+        text: texts[k] ?? '', firstComment: c === 'linkedin' ? p?.channels.linkedin.firstComment || undefined : undefined,
+      })),
+    };
+  });
+
   return (
     <>
       <section aria-label="Ready to schedule" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-sm font-medium text-white/80">Ready to schedule <span className="text-white/55 tabular-nums">{ready.length}</span></h2>
-            <p className="text-[12px] text-white/60 mt-1">Lined up one a day from the next free day, oldest first. Watch each one and read its captions here, then schedule it. Nothing goes out until you do.</p>
+            <p className="text-[12px] text-white/60 mt-1">Lined up one a day from the next free day, oldest first. Open one to watch it, read each channel’s caption and schedule it. Nothing goes out until you do.</p>
           </div>
           {queue.length > 1 && <ScheduleAllButton items={queue} />}
         </div>
 
         {ready.length === 0 && <Card><Empty>No finished drafts waiting. Videos sent from the studio land here with their captions.</Empty></Card>}
 
-        {ready.map((r, i) => {
-          const p = posts[i];
-          const at = slots[i];
-          const m = src(r);
-          return (
-            <article key={r.id} className="rounded-2xl border border-[#F2613F]/25 bg-[#141414] p-4 flex flex-col md:flex-row gap-4 min-w-0">
-              <div className="w-full max-w-[200px] md:w-[180px] shrink-0 self-start">
-                <div className="relative aspect-[9/16] rounded-xl bg-black overflow-hidden">
-                  {m && (r.kind === 'image'
-                    ? <img src={m} alt="" className="absolute inset-0 size-full object-cover" />
-                    : <video src={`${m}#t=0.5`} controls playsInline preload="metadata" className="absolute inset-0 size-full object-contain" />)}
-                </div>
-              </div>
-              <div className="flex-1 min-w-0 flex flex-col gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-full bg-white/[0.08] size-6 grid place-items-center text-xs font-semibold tabular-nums">{i + 1}</span>
-                  {r.source === 'studio' && <Badge tone="accent">From the studio</Badge>}
-                  <span className="text-[11px] text-white/55">added {ago(r.createdAt)}</span>
-                </div>
-                <p className="text-[15px] font-medium text-white/90 line-clamp-2">{r.idea || 'Untitled'}</p>
-                <div className="flex flex-wrap items-start gap-3">
-                  {at
-                    ? <ScheduleDraftButton id={r.id} at={at.toISOString()} label={fmt(at)} />
-                    : <span className="text-xs text-white/60">No free day in the next month.</span>}
-                  <Link href={`/dashboard/content/${r.id}`} className="rounded-lg bg-white/[0.06] hover:bg-white/[0.12] px-3 py-2 text-sm">Open to edit or pick a time</Link>
-                  <DeleteDraftButton id={r.id} label={r.idea || 'Untitled'} />
-                </div>
-                {at && <p className="text-[11px] text-white/55 -mt-1">{time(at, US)} US East, {time(at, TZ)} your time.</p>}
-                {p ? (
-                  <div className="grid lg:grid-cols-3 gap-3">
-                    {CHANNELS.map((c) => {
-                      const on = p.channels[c].enabled;
-                      const text = captionOf(p, c);
-                      return (
-                        <details key={c} open className="rounded-xl border border-white/[0.07] bg-black/20 min-w-0">
-                          <summary className="px-3 py-2 text-xs font-medium text-white/75 cursor-pointer flex items-center justify-between gap-2">
-                            <span>{CHANNEL_LABEL[c]}</span>
-                            <span className="font-normal text-white/50 tabular-nums">{on ? `${text.length} characters` : 'off'}</span>
-                          </summary>
-                          <div className="px-3 pb-3 max-h-72 overflow-y-auto">
-                            {text ? <p className="text-[12.5px] leading-relaxed text-white/75 whitespace-pre-wrap break-words">{text}</p> : <p className="text-xs text-white/50 italic">No caption yet.</p>}
-                            {c === 'linkedin' && p.channels.linkedin.firstComment && (
-                              <p className="mt-3 pt-3 border-t border-white/[0.07] text-[12px] text-white/65 whitespace-pre-wrap break-words"><span className="text-white/50">First comment: </span>{p.channels.linkedin.firstComment}</p>
-                            )}
-                          </div>
-                        </details>
-                      );
-                    })}
-                  </div>
-                ) : <p className="text-xs text-white/55">Captions didn’t load. Open the draft to read them.</p>}
-              </div>
-            </article>
-          );
-        })}
+        {cards.length > 0 && <DraftGrid items={cards} />}
       </section>
 
       <Card title={`Ideas and unfinished drafts · ${loose.length}`} pad={false}>
