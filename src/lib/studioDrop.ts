@@ -29,6 +29,24 @@ export async function suggestSlot(): Promise<Date> {
 export type StudioCaptions = { linkedin?: { text: string; firstComment?: string }; instagram?: string; tiktok?: string };
 export type Drop = { media: Media; idea?: string; transcript?: string; layer?: string; industry?: string; captions?: StudioCaptions };
 
+/**
+ * Replace the written captions on a studio draft that is still a draft (the studio rewrote edits/<name>/caption.md).
+ * Only the channels sent are changed; the video, the day and everything else stay as they are.
+ */
+export async function recaptionFromStudio(id: string, cap: StudioCaptions): Promise<{ ok: true; changed: string[] } | { error: string }> {
+  const { getPost } = await import('@/lib/content');
+  const p = await getPost(id);
+  if (!p) return { error: 'Post not found' };
+  if (p.source !== 'studio' || p.status !== 'draft') return { error: 'Only a studio draft that has not been scheduled can be re-captioned.' };
+  const changed: string[] = [];
+  if (cap.linkedin?.text) { p.channels.linkedin.text = cap.linkedin.text.slice(0, 3000); p.channels.linkedin.firstComment = (cap.linkedin.firstComment ?? p.channels.linkedin.firstComment ?? '').slice(0, 500); changed.push('linkedin'); }
+  if (cap.instagram) { p.channels.instagram.caption = cap.instagram.slice(0, 2200); changed.push('instagram'); }
+  if (cap.tiktok) { p.channels.tiktok.caption = cap.tiktok.slice(0, 2200); changed.push('tiktok'); }
+  if (!changed.length) return { error: 'No captions sent.' };
+  await savePost(p);
+  return { ok: true, changed };
+}
+
 export async function createFromStudio(d: Drop) {
   const p = newPost((d.idea ?? '').slice(0, 5000));
   p.master.media = d.media;

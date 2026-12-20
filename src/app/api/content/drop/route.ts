@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { createFromStudio, studioAuthed, type StudioCaptions } from '@/lib/studioDrop';
+import { createFromStudio, recaptionFromStudio, studioAuthed, type StudioCaptions } from '@/lib/studioDrop';
 import type { Media } from '@/lib/content';
 
 // Studio drop, step 2: the uploaded video becomes a draft post with captions and a suggested time
@@ -17,4 +17,13 @@ export async function POST(req: NextRequest) {
   const media: Media = { path: m.path, kind: m.kind, sizeBytes: m.sizeBytes, name: m.name?.slice(0, 120), durationSec: num(m.durationSec), width: num(m.width), height: num(m.height) };
   const out = await createFromStudio({ media, idea: b?.idea, transcript: b?.transcript, layer: b?.layer, industry: b?.industry, captions: b?.captions });
   return NextResponse.json({ ok: true, ...out });
+}
+
+// Studio re-caption: new wording for a draft that is already here, without uploading the video again.
+export async function PATCH(req: NextRequest) {
+  if (!studioAuthed(req.headers.get('authorization'))) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const b = (await req.json().catch(() => null)) as { id?: string; captions?: StudioCaptions } | null;
+  if (!b?.id || !/^p\d{8}-[a-z0-9]{4}$/.test(b.id) || !b.captions) return NextResponse.json({ error: 'id and captions are required' }, { status: 400 });
+  const out = await recaptionFromStudio(b.id, b.captions);
+  return 'error' in out ? NextResponse.json(out, { status: 400 }) : NextResponse.json(out);
 }

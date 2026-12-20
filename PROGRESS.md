@@ -60,6 +60,7 @@
 - [ ] Decide whether Navbar/Footer/CtaBanner/RevenueCalculator "Book your free audit" CTAs should also route via /audit (currently still direct Calendly)
 
 ## Recent sessions
+- **2026-12-20**: Studio re-caption: PATCH /api/content/drop (`recaptionFromStudio`) swaps the captions on a studio draft that is still a draft, so new wording from naunas-studio (`drop.mjs <name> --recaption <id>`) doesn't need the video uploaded again.
 - **2026-12-20**: Content → Drafts tab added (drafts/page.tsx, QueueButtons.tsx, `queueSlots` in lib/slots); tab counter = finished drafts waiting; Plan's loose-drafts list moved there. Why: four studio drops all suggested the same day (drafts don't hold a day until scheduled), so there was no way to see them as a one-a-day queue. tsc + next build pass; e2e not run.
 ### 2026-12-12 (loading states across the dashboard)
 - Tabs: (tabs)/loading.tsx in Content, Outreach, Pipeline, System, so the title + tab bar stay and only the body shows a skeleton (it used to freeze on the old tab). Page skeletons shaped like Today, Leads, Money and a post (components/dashboard/Skeletons; (app)/loading picks by path), generic for the rest.
