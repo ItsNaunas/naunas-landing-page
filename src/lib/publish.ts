@@ -6,7 +6,7 @@
 import { get, del } from '@vercel/blob';
 import { getPost, savePost, rollUp, trackedLink, preflight, CHANNELS, CHANNEL_LABEL, type ChannelKey, type ContentPost } from '@/lib/content';
 import { publishPost as linkedinPost, commentOnPost, postUrl } from '@/lib/linkedin';
-import { publishVideo as tiktokPost } from '@/lib/tiktok';
+import { publishVideo as tiktokPost, uploadToInbox } from '@/lib/tiktok';
 import { publishToInstagram } from '@/lib/instagram';
 import { getCampaigns, saveCampaigns } from '@/lib/campaigns';
 import { mediaLink } from '@/lib/mediaLink';
@@ -59,8 +59,23 @@ async function runInstagram(p: ContentPost): Promise<Outcome> {
   return { status: 'posted', url: permalink, patch: { mediaId } };
 }
 
+/**
+ * Held (TikTok won't take a public post from an unaudited app): put the video in his TikTok inbox instead, once, so
+ * it is waiting in the app as a draft he can caption and post by hand. Still 'held', so Send all held works later.
+ */
+async function holdInInbox(p: ContentPost, buf: () => Promise<Buffer>): Promise<Outcome> {
+  if (p.channels.tiktok.inboxId) return { status: 'held', error: IN_INBOX };
+  try {
+    const inboxId = await uploadToInbox(await buf());
+    return { status: 'held', error: IN_INBOX, patch: { inboxId } };
+  } catch (err) {
+    return { status: 'held', error: `Held, and it could not be sent to your TikTok drafts: ${(err instanceof Error ? err.message : String(err)).slice(0, 240)}` };
+  }
+}
+const IN_INBOX = 'Sent to your TikTok inbox as a draft. Open the TikTok app, tap the notification, paste the caption and post it there.';
+
 async function runTikTok(p: ContentPost, buf: () => Promise<Buffer>, retryHeld = false): Promise<Outcome> {
-  if (!retryHeld && !(await tiktokApproved())) return { status: 'held' };
+  if (!retryHeld && !(await tiktokApproved())) return holdInInbox(p, buf);
   const c = p.channels.tiktok;
   try {
     const publishId = await tiktokPost(await buf(), {
@@ -70,7 +85,7 @@ async function runTikTok(p: ContentPost, buf: () => Promise<Buffer>, retryHeld =
     if (retryHeld || !(await tiktokApproved())) await putJSON(TT_AUDIT, {});
     return { status: 'posted', patch: { publishId } };
   } catch (err) {
-    if (String(err).includes('unaudited_client')) { await putJSON(TT_AUDIT, { refusedAt: new Date().toISOString() }); return { status: 'held' }; }
+    if (String(err).includes('unaudited_client')) { await putJSON(TT_AUDIT, { refusedAt: new Date().toISOString() }); return holdInInbox(p, buf); }
     throw err;
   }
 }

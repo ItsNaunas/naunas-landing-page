@@ -1,6 +1,6 @@
 # Project Status
 
-**Last updated**: 2026-12-21 (Content → Drafts + Schedule tabs)
+**Last updated**: 2026-12-22 (held TikTok posts go to TikTok drafts)
 **State**: Dashboard UX overhaul live in production (merged from `ux-overhaul`, 8 batches, 17/17 e2e suites, deploy Ready 2026-10-23). The Client System funnel is live end to end (capture → sequences → booking → brief → deposit → onboarding, Telegram alerts, daily health, Monday scoreboard, daily Claude operator). Productised: one config (src/config/funnel.ts) + docs/client-system/RUNBOOK.md + scripts/funnel-test.mjs. Instagram webhook built, inert until the Meta app exists.
 
 ## Next steps
@@ -60,6 +60,7 @@
 - [ ] Decide whether Navbar/Footer/CtaBanner/RevenueCalculator "Book your free audit" CTAs should also route via /audit (currently still direct Calendly)
 
 ## Recent sessions
+- **2026-12-22**: TikTok held posts now also go to his TikTok inbox as a draft (lib/publish `holdInInbox`, lib/tiktok `uploadToInbox`, inbox/video/init, video.upload scope; `inboxId` on the channel so it is sent once). 'Send all held' carries on past them and says how many went to drafts. Untested live: not confirmed TikTok accepts inbox uploads from the unaudited app. Posts stay 'held', so remove hand-posted ones before the audit passes or Send all would post them twice.
 - **2026-12-21**: Content → Schedule tab: month calendar in the owner's zone (?m=YYYY-MM) of scheduled, posted and overdue posts, with finished drafts pencilled in (dashed) on the days Drafts lines them up for; lists of scheduled posts and waiting drafts below; agenda list on phones. Not yet seen signed in.
 - **2026-12-20**: Drafts tab redesigned at Naufal's request: small cards in a 2/3/4-column grid (video, name, day, channel tags); clicking one opens a panel with the video, the schedule button and a tab per channel for its caption (DraftGrid.tsx). Untitled drafts are named by their first caption line. Not yet seen signed in.
 - **2026-12-20**: Studio re-caption: PATCH /api/content/drop (`recaptionFromStudio`) swaps the captions on a studio draft that is still a draft, so new wording from naunas-studio (`drop.mjs <name> --recaption <id>`) doesn't need the video uploaded again.

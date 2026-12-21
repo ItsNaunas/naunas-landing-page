@@ -21,6 +21,8 @@ export type InstagramChannel = Common & { caption: string; campaignId?: string; 
 export type TikTokChannel = Common & {
   caption: string; privacy: string; allowComment: boolean; allowDuet: boolean; allowStitch: boolean;
   yourBrand: boolean; brandedContent: boolean; publishId?: string;
+  /** Set when a held post was put in his TikTok inbox as a draft (lib/publish holdInInbox). */
+  inboxId?: string;
 };
 
 export type Media = { path: string; kind: 'video' | 'image'; durationSec?: number; width?: number; height?: number; sizeBytes: number; name?: string };

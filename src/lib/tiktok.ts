@@ -125,19 +125,27 @@ export type PostOptions = {
 };
 
 /** Direct Post by FILE_UPLOAD: init, then PUT the bytes in TikTok's chunk sizes (5–64 MB, last chunk takes the rest). */
-export async function publishVideo(video: Buffer, o: PostOptions): Promise<string> {
+export const publishVideo = (video: Buffer, o: PostOptions) => sendVideo(video, '/post/publish/video/init/', {
+  title: o.caption, privacy_level: o.privacy,
+  disable_comment: !o.allowComment, disable_duet: !o.allowDuet, disable_stitch: !o.allowStitch,
+  brand_organic_toggle: o.yourBrand, brand_content_toggle: o.brandedContent,
+});
+
+/**
+ * Upload to the creator's TikTok inbox (video.upload scope): TikTok notifies them in the app and they finish the
+ * post there, so it sits with their drafts. No caption or settings can be sent this way; they add those in TikTok.
+ */
+export const uploadToInbox = (video: Buffer) => sendVideo(video, '/post/publish/inbox/video/init/');
+
+async function sendVideo(video: Buffer, initPath: string, postInfo?: Record<string, unknown>): Promise<string> {
   const size = video.length;
   const MB = 1024 * 1024;
   const chunk = size <= 64 * MB ? size : 10 * MB;
   const count = Math.floor(size / chunk);
-  const init = await tt<{ publish_id: string; upload_url: string }>('/post/publish/video/init/', {
+  const init = await tt<{ publish_id: string; upload_url: string }>(initPath, {
     method: 'POST',
     body: {
-      post_info: {
-        title: o.caption, privacy_level: o.privacy,
-        disable_comment: !o.allowComment, disable_duet: !o.allowDuet, disable_stitch: !o.allowStitch,
-        brand_organic_toggle: o.yourBrand, brand_content_toggle: o.brandedContent,
-      },
+      ...(postInfo ? { post_info: postInfo } : {}),
       source_info: { source: 'FILE_UPLOAD', video_size: size, chunk_size: chunk, total_chunk_count: count },
     },
   });
