@@ -15,6 +15,7 @@ export default async function ContentLayout({ children }: { children: React.Reac
         tabs={[
           { href: '/dashboard/content', label: 'Plan', badge: a.content },
           { href: '/dashboard/content/drafts', label: 'Drafts', badge: ready },
+          { href: '/dashboard/content/schedule', label: 'Schedule' },
           { href: '/dashboard/content/performance', label: 'Performance' },
           { href: '/dashboard/content/keywords', label: 'Keyword DMs' },
           // All three MailerLite sequences plus the weekly newsletter live here, so "Email" rather than "Newsletter".
