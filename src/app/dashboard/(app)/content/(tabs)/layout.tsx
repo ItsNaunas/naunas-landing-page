@@ -1,13 +1,12 @@
 import { SectionHeader } from '@/components/dashboard/Tabs';
 import { newContentPost } from '@/app/dashboard/actions';
-import { attention } from '@/lib/ops/attention';
-import { getIndex } from '@/lib/content';
+import { attention, requestIndex } from '@/lib/ops/attention';
 import { demoOn } from '@/lib/ops/demo';
 
 export default async function ContentLayout({ children }: { children: React.ReactNode }) {
   const a = await attention();
   // Finished drafts waiting for a day (studio drops, or media with a channel on): the Drafts tab's counter.
-  const ready = demoOn() ? 0 : (await getIndex().catch(() => [])).filter((r) => r.status === 'draft' && (r.source === 'studio' || (!!r.kind && Object.values(r.channels).some((c) => c && c !== 'off')))).length;
+  const ready = demoOn() ? 0 : (await requestIndex()).filter((r) => r.status === 'draft' && (r.source === 'studio' || (!!r.kind && Object.values(r.channels).some((c) => c && c !== 'off')))).length;
   return (
     <>
       <SectionHeader title="Content"

@@ -107,7 +107,7 @@ export default async function Content() {
                   <span className="relative w-16 shrink-0 aspect-[9/16] rounded-lg bg-black overflow-hidden">
                     {src && (r.kind === 'image'
                       ? <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
-                      : <video src={`${src}#t=0.5`} muted playsInline preload="metadata" aria-hidden className="absolute inset-0 size-full object-cover" />)}
+                      : <span aria-hidden className="absolute inset-0 grid place-items-center text-white/70">▶</span>)}
                   </span>
                   <span className="flex-1 min-w-0 flex flex-col gap-1.5">
                     <span className="flex flex-wrap items-center gap-1.5">

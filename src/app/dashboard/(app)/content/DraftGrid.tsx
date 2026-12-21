@@ -15,6 +15,7 @@ export type DraftCard = {
 /**
  * Content → Drafts: finished drafts as small cards to scan (video, name, day, where it posts). Clicking one opens
  * the whole post: the video to watch, one tab per channel with its caption, and the schedule button.
+ * Cards never load their video (each is 100 MB+ served whole through /m/); only the opened one does.
  */
 export function DraftGrid({ items }: { items: DraftCard[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -43,7 +44,7 @@ export function DraftGrid({ items }: { items: DraftCard[] }) {
               <span className="relative block aspect-[4/5] rounded-xl bg-black overflow-hidden">
                 {d.src && (d.kind === 'image'
                   ? <img src={d.src} alt="" className="absolute inset-0 size-full object-cover" />
-                  : <video src={`${d.src}#t=0.5`} muted playsInline preload="metadata" aria-hidden className="absolute inset-0 size-full object-cover" />)}
+                  : <span aria-hidden className="absolute inset-0 grid place-items-center bg-gradient-to-b from-white/[0.06] to-black"><span className="rounded-full bg-white/10 size-11 grid place-items-center text-lg text-white/80">▶</span></span>)}
                 <span className="absolute top-2 left-2 rounded-full bg-black/70 size-6 grid place-items-center text-xs font-semibold tabular-nums">{d.n}</span>
                 {d.studio && <span className="absolute top-2 right-2 rounded-full bg-[#F2613F] px-2 py-0.5 text-[10px] font-semibold text-[#0C0C0C]">Studio</span>}
               </span>
