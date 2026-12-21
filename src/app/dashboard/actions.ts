@@ -415,7 +415,7 @@ export async function saveContentPost(input: Pick<ContentPost, 'id' | 'master' |
   for (const c of CHANNELS) {
     const cur = p.channels[c];
     const keep = { status: cur.status, url: cur.url, error: cur.error, attempts: cur.attempts, postedAt: cur.postedAt };
-    if (cur.status === 'posted' || cur.status === 'publishing') continue;
+    if (cur.status === 'posted' || cur.status === 'drafted' || cur.status === 'publishing') continue;
     const next = { ...cur, ...input.channels[c], ...keep } as typeof cur;
     if (next.enabled && (keep.status === 'off' || !keep.status)) next.status = 'ready';
     if (!next.enabled) next.status = 'off';
@@ -510,12 +510,12 @@ export async function sendHeldTikTok(): Promise<{ error?: string; sent: number; 
     const out = await runPost(row.id, { only: ['tiktok'], retryHeld: true });
     const tk = out.post.channels.tiktok;
     // Still refused as unaudited: the video went to his TikTok inbox as a draft instead (lib/publish holdInInbox), so carry on with the rest.
-    if (tk.status === 'held' && tk.inboxId) { drafts++; continue; }
+    if (tk.status === 'drafted') { drafts++; continue; }
     if (tk.status === 'held') { revalidatePath('/dashboard/content'); return { error: tk.error ?? 'TikTok still only allows private posts for this app. Check the Direct Post audit in the TikTok developer portal.', sent, left: held.length - sent }; }
     if (tk.status === 'posted') sent++;
   }
   revalidatePath('/dashboard/content');
-  if (drafts) return { error: `TikTok still won't take public posts from this app, so ${drafts} went to your TikTok inbox as draft${drafts === 1 ? '' : 's'}. Open TikTok, paste the caption and post.`, sent, left: held.length - sent };
+  if (drafts) return { error: `TikTok still won't take public posts from this app, so ${drafts} went to your TikTok inbox as draft${drafts === 1 ? '' : 's'}. Open TikTok, paste the caption and post.`, sent, left: held.length - sent - drafts };
   return { sent, left: held.length - sent };
 }
 

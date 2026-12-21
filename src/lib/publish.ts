@@ -10,7 +10,7 @@ import { publishVideo as tiktokPost, uploadToInbox } from '@/lib/tiktok';
 import { publishToInstagram } from '@/lib/instagram';
 import { getCampaigns, saveCampaigns } from '@/lib/campaigns';
 import { mediaLink } from '@/lib/mediaLink';
-import { notify, line } from '@/lib/alert';
+import { notify, line, esc } from '@/lib/alert';
 import { getJSON, putJSON } from '@/lib/store';
 import { qstashReady, scheduleAt } from '@/lib/qstash';
 import { logEvent } from '@/lib/events';
@@ -22,7 +22,7 @@ export async function tiktokApproved(): Promise<boolean> {
   return !(await getJSON<{ refusedAt?: string }>(TT_AUDIT, {})).refusedAt;
 }
 
-type Outcome = { status: 'posted' | 'failed' | 'held'; url?: string; error?: string; patch?: Record<string, unknown> };
+type Outcome = { status: 'posted' | 'failed' | 'held' | 'drafted'; url?: string; error?: string; patch?: Record<string, unknown> };
 
 async function mediaBuffer(p: ContentPost): Promise<Buffer> {
   const m = p.master.media;
@@ -60,19 +60,28 @@ async function runInstagram(p: ContentPost): Promise<Outcome> {
 }
 
 /**
- * Held (TikTok won't take a public post from an unaudited app): put the video in his TikTok inbox instead, once, so
- * it is waiting in the app as a draft he can caption and post by hand. Still 'held', so Send all held works later.
+ * TikTok won't take a public post from an unaudited app: put the video in his TikTok inbox instead, so it waits in
+ * the app as a draft he captions and posts by hand. That counts as done here ('drafted'), so nothing can post it a
+ * second time once the audit passes. Only if the inbox upload fails does it stay 'held'.
  */
 async function holdInInbox(p: ContentPost, buf: () => Promise<Buffer>): Promise<Outcome> {
-  if (p.channels.tiktok.inboxId) return { status: 'held', error: IN_INBOX };
+  if (p.channels.tiktok.inboxId) return { status: 'drafted', error: IN_INBOX };
   try {
     const inboxId = await uploadToInbox(await buf());
-    return { status: 'held', error: IN_INBOX, patch: { inboxId } };
+    // The inbox upload carries no caption, so send it to his phone to copy (tap the block in Telegram) and paste.
+    const caption = p.channels.tiktok.caption.trim();
+    await notify({
+      level: 'ok', title: 'Video is in your TikTok drafts',
+      lines: [line('🎬', 'Post', p.master.idea.slice(0, 80) || p.id), caption ? `📋 <b>Caption</b> (tap to copy)\n<pre>${esc(caption.slice(0, 2200))}</pre>` : line('📋', 'Caption', 'none written')],
+      next: 'Open TikTok, tap the notification, paste the caption and post.',
+      buttons: [{ text: 'Open the post', url: `${FUNNEL.site}/dashboard/content/${p.id}` }],
+    }).catch((err) => console.error('[publish] TikTok drafts ping failed', err));
+    return { status: 'drafted', error: IN_INBOX, patch: { inboxId } };
   } catch (err) {
     return { status: 'held', error: `Held, and it could not be sent to your TikTok drafts: ${(err instanceof Error ? err.message : String(err)).slice(0, 240)}` };
   }
 }
-const IN_INBOX = 'Sent to your TikTok inbox as a draft. Open the TikTok app, tap the notification, paste the caption and post it there.';
+const IN_INBOX = 'In your TikTok inbox as a draft. Open the TikTok app, tap the notification, paste the caption and post it there.';
 
 async function runTikTok(p: ContentPost, buf: () => Promise<Buffer>, retryHeld = false): Promise<Outcome> {
   if (!retryHeld && !(await tiktokApproved())) return holdInInbox(p, buf);
@@ -109,7 +118,7 @@ export async function runPost(id: string, opts: { only?: ChannelKey[]; expectSch
   if (!p) throw new Error('Post not found');
   if (opts.expectScheduled && p.status !== 'scheduled') return { skipped: true as const, post: p };
 
-  const targets = (opts.only ?? CHANNELS).filter((c) => p.channels[c].enabled && p.channels[c].status !== 'posted');
+  const targets = (opts.only ?? CHANNELS).filter((c) => p.channels[c].enabled && p.channels[c].status !== 'posted' && p.channels[c].status !== 'drafted');
   if (!targets.length) return { skipped: true as const, post: p };
   for (const c of targets) Object.assign(p.channels[c], { status: 'publishing', error: undefined });
   p.status = 'publishing';
@@ -149,7 +158,7 @@ export async function runPost(id: string, opts: { only?: ChannelKey[]; expectSch
 
   const results = targets.map((c) => ({ c, ...p.channels[c] }));
   const posted = results.filter((r) => r.status === 'posted').length;
-  const icon = { posted: '✅', failed: '❌', held: '⏳' } as Record<string, string>;
+  const icon = { posted: '✅', failed: '❌', held: '⏳', drafted: '📥' } as Record<string, string>;
   await logEvent('content', `Posted ${posted}/${results.length}: ${p.master.idea.slice(0, 60) || p.id}`, `/dashboard/content/${p.id}`);
   // Failures alert through alertError in runPost's callers; a clean post is visible on Content and Overview, no Telegram.
   return { skipped: false as const, post: p };

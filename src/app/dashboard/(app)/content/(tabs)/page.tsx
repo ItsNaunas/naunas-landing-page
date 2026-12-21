@@ -27,7 +27,7 @@ const KIND = (title: string) => /^leak/i.test(title) ? 'Leak post' : /^hot take/
 const TZ = 'Africa/Dar_es_Salaam';
 const dayKey = (t: string | number) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
 const DOT: Record<ChannelStatus, string> = {
-  off: 'bg-white/10', ready: 'bg-white/40', scheduled: 'bg-sky-400', publishing: 'bg-amber-300', posted: 'bg-emerald-400', failed: 'bg-rose-400', held: 'bg-amber-400',
+  off: 'bg-white/10', ready: 'bg-white/40', scheduled: 'bg-sky-400', publishing: 'bg-amber-300', posted: 'bg-emerald-400', failed: 'bg-rose-400', held: 'bg-amber-400', drafted: 'bg-violet-400',
 };
 const POST_TONE: Record<string, 'good' | 'bad' | 'muted' | 'accent' | 'neutral'> = { done: 'good', partial: 'accent', scheduled: 'neutral', draft: 'muted', publishing: 'neutral' };
 const POST_LABEL: Record<string, string> = { done: 'Posted', partial: 'Partly posted', scheduled: 'Scheduled', draft: 'Draft', publishing: 'Publishing' };
@@ -154,7 +154,7 @@ export default async function Content() {
           <div className="mt-3"><Meter value={postedThisWeek} max={x.weeklyTarget} /></div>
           <p className="text-[11px] text-white/60 mt-2">Published from here (about 1 a day). {x.postsThisWeek} Instagram post{x.postsThisWeek === 1 ? '' : 's'} in total this week.</p>
           <p className="text-[11px] text-white/55 mt-2 flex flex-wrap gap-x-2">
-            {(['posted', 'scheduled', 'held', 'failed'] as ChannelStatus[]).map((s) => <span key={s} className="flex items-center gap-1"><span className={`size-1.5 rounded-full ${DOT[s]}`} />{s}</span>)}
+            {(['posted', 'scheduled', 'held', 'drafted', 'failed'] as ChannelStatus[]).map((s) => <span key={s} className="flex items-center gap-1"><span className={`size-1.5 rounded-full ${DOT[s]}`} />{s === 'drafted' ? 'in TikTok drafts' : s}</span>)}
           </p>
         </Card>
       </div>

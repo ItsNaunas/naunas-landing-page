@@ -12,7 +12,7 @@ const US = FUNNEL.content.usTz;
 const dayKey = (t: string | number | Date) => new Date(t).toLocaleDateString('en-CA', { timeZone: TZ });
 const clock = (t: string | Date, tz: string = TZ) => new Date(t).toLocaleTimeString('en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' });
 const DOT: Record<ChannelStatus, string> = {
-  off: 'bg-white/10', ready: 'bg-white/40', scheduled: 'bg-sky-400', publishing: 'bg-amber-300', posted: 'bg-emerald-400', failed: 'bg-rose-400', held: 'bg-amber-400',
+  off: 'bg-white/10', ready: 'bg-white/40', scheduled: 'bg-sky-400', publishing: 'bg-amber-300', posted: 'bg-emerald-400', failed: 'bg-rose-400', held: 'bg-amber-400', drafted: 'bg-violet-400',
 };
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 

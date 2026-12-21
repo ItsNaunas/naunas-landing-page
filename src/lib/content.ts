@@ -12,7 +12,8 @@ export const CHANNELS: ChannelKey[] = ['linkedin', 'instagram', 'tiktok'];
 export const CHANNEL_LABEL: Record<ChannelKey, string> = { linkedin: 'LinkedIn', instagram: 'Instagram', tiktok: 'TikTok' };
 export const CHANNEL_CODE: Record<ChannelKey, string> = { linkedin: 'li', instagram: 'ig', tiktok: 'tt' };
 
-export type ChannelStatus = 'off' | 'ready' | 'scheduled' | 'publishing' | 'posted' | 'failed' | 'held';
+/** 'drafted': TikTok only, the video is in his TikTok inbox to caption and post by hand; done as far as we go. */
+export type ChannelStatus = 'off' | 'ready' | 'scheduled' | 'publishing' | 'posted' | 'failed' | 'held' | 'drafted';
 export type PostStatus = 'draft' | 'scheduled' | 'publishing' | 'done' | 'partial';
 
 type Common = { enabled: boolean; status: ChannelStatus; url?: string; error?: string; attempts: number; postedAt?: string };
@@ -79,8 +80,8 @@ export const getIndex = () => getJSON<IndexRow[]>(INDEX, []);
 export function rollUp(p: ContentPost): PostStatus {
   const on = CHANNELS.map((c) => p.channels[c]).filter((c) => c.enabled);
   if (on.some((c) => c.status === 'publishing')) return 'publishing';
-  if (on.length && on.every((c) => c.status === 'posted')) return 'done';
-  if (on.some((c) => c.status === 'posted' || c.status === 'failed' || c.status === 'held')) return 'partial';
+  if (on.length && on.every((c) => c.status === 'posted' || c.status === 'drafted')) return 'done';
+  if (on.some((c) => c.status === 'posted' || c.status === 'failed' || c.status === 'held' || c.status === 'drafted')) return 'partial';
   return p.scheduledFor && on.some((c) => c.status === 'scheduled') ? 'scheduled' : 'draft';
 }
 

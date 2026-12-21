@@ -30,6 +30,7 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   scheduled: { label: 'Scheduled', cls: 'bg-sky-400/15 text-sky-200' }, publishing: { label: 'Publishing…', cls: 'bg-amber-400/15 text-amber-200' },
   posted: { label: 'Posted', cls: 'bg-emerald-400/15 text-emerald-300' }, failed: { label: 'Failed', cls: 'bg-rose-400/15 text-rose-300' },
   held: { label: 'Held for TikTok approval', cls: 'bg-amber-400/15 text-amber-200' },
+  drafted: { label: 'In your TikTok drafts', cls: 'bg-violet-400/15 text-violet-200' },
 };
 const field = 'w-full rounded-lg bg-white/[0.04] border border-white/10 px-3 py-2 text-sm outline-none focus:border-white/30';
 const box = 'size-4 accent-[#F2613F] disabled:opacity-30';
@@ -57,7 +58,7 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
   const fileRef = useRef<File | null>(null);
 
   const locked = post.status === 'publishing';
-  const ran = (['linkedin', 'instagram', 'tiktok'] as ChannelKey[]).some((c) => ['posted', 'failed', 'held'].includes(post.channels[c].status));
+  const ran = (['linkedin', 'instagram', 'tiktok'] as ChannelKey[]).some((c) => ['posted', 'failed', 'held', 'drafted'].includes(post.channels[c].status));
 
   // Autosave 1s after the last edit, then refresh the pre-flight list.
   useEffect(() => {
@@ -310,7 +311,7 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
         {(['linkedin', 'instagram', 'tiktok'] as ChannelKey[]).map((c) => {
           const ch = post.channels[c];
           const text = c === 'linkedin' ? post.channels.linkedin.text : c === 'instagram' ? post.channels.instagram.caption : post.channels.tiktok.caption;
-          const chLocked = locked || ch.status === 'posted' || ch.status === 'publishing';
+          const chLocked = locked || ch.status === 'posted' || ch.status === 'drafted' || ch.status === 'publishing';
           const mine = ch.enabled ? issuesFor(c) : [];
           const cardBlock = mine.filter((i) => i.level === 'block');
           const cardWarn = mine.filter((i) => i.level === 'warn' && !post.flags.includes(i.text));
