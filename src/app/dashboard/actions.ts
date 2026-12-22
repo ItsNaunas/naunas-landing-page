@@ -427,12 +427,16 @@ export async function saveContentPost(input: Pick<ContentPost, 'id' | 'master' |
   return { post: p };
 }
 
-async function readyToPublish(id: string): Promise<ContentResult & { p?: ContentPost }> {
-  const { getPost } = await import('@/lib/content');
+async function readyToPublish(id: string, quick = false): Promise<ContentResult & { p?: ContentPost }> {
+  const { getPost, applyTikTokDefaults } = await import('@/lib/content');
   const { checkPost } = await import('@/lib/publish');
   const p = await getPost(id);
   if (!p) return { error: 'Post not found' };
+  // Quick (the Drafts tab's Schedule buttons): his standing TikTok settings fill in, and warnings are taken as
+  // read and handed back to show; only the red items still stop it.
+  if (quick) applyTikTokDefaults(p);
   const issues = await checkPost(p);
+  if (quick) for (const i of issues) if (i.level === 'warn' && !p.flags.includes(i.text)) p.flags.push(i.text);
   if (issues.some((i) => i.level === 'block')) return { issues, error: 'Fix the red items first.' };
   if (issues.some((i) => i.level === 'warn' && !p.flags.includes(i.text))) return { issues, error: 'Tick the warnings you are happy to go ahead with.' };
   return { p, issues };
@@ -450,14 +454,14 @@ export async function publishContentNow(id: string): Promise<ContentResult> {
   return { post: out.post };
 }
 
-export async function scheduleContent(id: string, atIso: string): Promise<ContentResult> {
+export async function scheduleContent(id: string, atIso: string, quick = false): Promise<ContentResult> {
   await requireSession();
   const { qstashReady, scheduleAt, cancelScheduled } = await import('@/lib/qstash');
   if (!qstashReady()) return { error: 'Scheduling is not set up yet (QStash keys missing). Use Publish now, or add the keys.' };
   const at = new Date(atIso);
   if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() + 60_000) return { error: 'Pick a time at least a minute from now.' };
   if (at.getTime() > Date.now() + 60 * 86_400_000) return { error: 'Schedule within the next 60 days.' };
-  const r = await readyToPublish(id);
+  const r = await readyToPublish(id, quick);
   if (!r.p) return r;
   const p = r.p;
   if (p.qstashMessageId) await cancelScheduled(p.qstashMessageId).catch(() => {});
@@ -468,7 +472,7 @@ export async function scheduleContent(id: string, atIso: string): Promise<Conten
   p.status = 'scheduled';
   await savePost(p);
   revalidatePath('/dashboard/content');
-  return { post: p };
+  return { post: p, issues: r.issues };
 }
 
 export async function cancelContentSchedule(id: string): Promise<ContentResult> {

@@ -1,6 +1,6 @@
 # Project Status
 
-**Last updated**: 2026-12-22 (held TikTok posts go to TikTok drafts)
+**Last updated**: 2026-12-22 (TikTok defaults + Schedule all goes past warnings)
 **State**: Dashboard UX overhaul live in production (merged from `ux-overhaul`, 8 batches, 17/17 e2e suites, deploy Ready 2026-10-23). The Client System funnel is live end to end (capture → sequences → booking → brief → deposit → onboarding, Telegram alerts, daily health, Monday scoreboard, daily Claude operator). Productised: one config (src/config/funnel.ts) + docs/client-system/RUNBOOK.md + scripts/funnel-test.mjs. Instagram webhook built, inert until the Meta app exists.
 
 ## Next steps
@@ -60,6 +60,7 @@
 - [ ] Decide whether Navbar/Footer/CtaBanner/RevenueCalculator "Book your free audit" CTAs should also route via /audit (currently still direct Calendly)
 
 ## Recent sessions
+- **2026-12-22**: TikTok defaults (Naufal's ask): `applyTikTokDefaults` in lib/content sets Everyone + comments/duets/stitches on when TikTok is enabled and no audience is picked; applied on studio drops and at schedule time from the Drafts tab, NOT on a blank New post (TikTok's Direct Post audit wants nothing pre-selected in the composer, audit still pending, he accepted the risk for studio drafts). Drafts-tab Schedule buttons pass `quick` to `scheduleContent`: amber warnings are taken as accepted and reported, red blocking items still stop and show their reason. Removed the 'TikTok refused the last post' preflight warning (those posts go to TikTok drafts now). Build-verified only, not seen signed in.
 - **2026-12-22**: Dashboard slowness (Naufal's report): Drafts grid and Plan 'Waiting for you' cards no longer load their video for a thumbnail (each is 100 MB+ served whole through /m/, no byte ranges; seven at once on page load). Cards show a play icon; only an opened draft loads its video. Content tab bar shares one index read per request (`requestIndex`). Cause inferred from code, not measured. Follow-up: real thumbnails need a small poster image per video; /m/ has no Range support.
 - **2026-12-22**: New channel status `drafted` (TikTok only, 'In your TikTok drafts'): a video that reached his TikTok inbox leaves the held queue, is locked and rolls up as done, so it can never be double-posted when the audit passes (his choice over keeping it held). The inbox upload carries no caption, so a Telegram message sends the TikTok caption in a tap-to-copy block. Supersedes the 'stays held' note below. Still untested against TikTok.
 - **2026-12-22**: TikTok held posts now also go to his TikTok inbox as a draft (lib/publish `holdInInbox`, lib/tiktok `uploadToInbox`, inbox/video/init, video.upload scope; `inboxId` on the channel so it is sent once). 'Send all held' carries on past them and says how many went to drafts. Untested live: not confirmed TikTok accepts inbox uploads from the unaudited app. Posts stay 'held', so remove hand-posted ones before the audit passes or Send all would post them twice.

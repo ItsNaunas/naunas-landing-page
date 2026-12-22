@@ -73,6 +73,18 @@ export function newPost(idea = ''): ContentPost {
   };
 }
 
+/**
+ * His standing TikTok settings for a finished draft he hasn't set by hand: everyone can see it, comments, duets
+ * and stitches on. Only fills a post whose audience was never chosen, so anything he changed is left alone.
+ * Not used for a blank New post: TikTok's Direct Post rules want the composer to start with nothing pre-selected.
+ */
+export function applyTikTokDefaults(p: ContentPost): boolean {
+  const t = p.channels.tiktok;
+  if (!t.enabled || t.privacy) return false;
+  Object.assign(t, { privacy: 'PUBLIC_TO_EVERYONE', allowComment: true, allowDuet: true, allowStitch: true });
+  return true;
+}
+
 export const getPost = (id: string) => getJSON<ContentPost | null>(postPath(id), null);
 export const getIndex = () => getJSON<IndexRow[]>(INDEX, []);
 
@@ -161,7 +173,6 @@ export function preflight(p: ContentPost, ctx: { linkedinDaysLeft?: number | nul
     if (!tt.privacy) out.push({ ch: 'tiktok', level: 'block', text: 'Choose who can see the TikTok.' });
     if (tt.brandedContent && tt.privacy === 'SELF_ONLY') out.push({ ch: 'tiktok', level: 'block', text: 'Branded content can’t be private on TikTok.' });
     if (m?.kind === 'video' && !isVertical) out.push({ ch: 'tiktok', level: 'warn', text: 'TikTok is vertical (9:16). This video isn’t.' });
-    if (!ctx.tiktokApproved) out.push({ ch: 'tiktok', level: 'warn', text: 'TikTok refused the last post (app not audited yet), so this waits in the held tray until Send all gets one through.' });
   }
 
   // Guardrail: a number in a caption that isn't in the idea or transcript might be made up (AI or memory).

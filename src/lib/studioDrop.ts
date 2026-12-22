@@ -4,7 +4,7 @@
 // without that click. Auth: env STUDIO_DROP_TOKEN, sent by the studio as a Bearer token.
 
 import { timingSafeEqual } from 'node:crypto';
-import { newPost, savePost, getIndex, CHANNELS, type Media } from '@/lib/content';
+import { newPost, savePost, getIndex, applyTikTokDefaults, CHANNELS, type Media } from '@/lib/content';
 import { nextFreeSlot } from '@/lib/slots';
 import { FUNNEL } from '@/config/funnel';
 import { notify, line } from '@/lib/alert';
@@ -87,6 +87,7 @@ export async function createFromStudio(d: Drop) {
       drafted = true;
     } catch { /* the draft still lands; Adapt can be pressed on the page */ }
   }
+  applyTikTokDefaults(p);
   for (const c of CHANNELS) p.channels[c].status = p.channels[c].enabled ? 'ready' : 'off';
   p.suggestedFor = (await suggestSlot()).toISOString();
   await savePost(p);
