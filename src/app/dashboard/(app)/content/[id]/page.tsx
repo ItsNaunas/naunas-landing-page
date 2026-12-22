@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { getPost, newPost, trackedLink, CHANNELS, type ContentPost } from '@/lib/content';
 import { tiktokApproved } from '@/lib/publish';
 import { linkedinAccount } from '@/lib/linkedin';
-import { tiktokConnected, creatorInfo } from '@/lib/tiktok';
+import { tiktokConnected, creatorInfo, publishStatus } from '@/lib/tiktok';
 import { getCampaigns } from '@/lib/campaigns';
 import { qstashReady } from '@/lib/qstash';
 import { aiReady } from '@/lib/ai';
@@ -16,6 +16,12 @@ import { mediaLink } from '@/lib/mediaLink';
 export const dynamic = 'force-dynamic';
 // Publish runs every channel inside this request (video uploads, Instagram processing).
 export const maxDuration = 300;
+
+const INBOX_SAYS: Record<string, string> = {
+  PROCESSING_UPLOAD: 'TikTok is still processing the upload. Refresh in a minute.',
+  SEND_TO_USER_INBOX: 'TikTok confirms it sent the video to your inbox. In the app: Inbox, then System notifications.',
+  PUBLISH_COMPLETE: 'TikTok says you have posted this one.',
+};
 
 function demoPost(): ContentPost {
   const p = newPost('Most design studios lose the client between the first call and the deposit. Three places it leaks.');
@@ -41,6 +47,14 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
       tiktokConnected().then((ok) => (ok ? creatorInfo().catch(() => null) : null)),
     ]);
 
+  // A video sent to his TikTok inbox: ask TikTok what became of it, so 'in your drafts' is checked, not assumed.
+  const inboxId = demo ? undefined : post.channels.tiktok.inboxId;
+  const tiktokInbox = inboxId
+    ? await publishStatus(inboxId).then((r) => INBOX_SAYS[r.status] ?? `TikTok status: ${r.status}${r.fail_reason ? ` (${r.fail_reason})` : ''}`,
+      (err) => `Couldn't ask TikTok about this upload: ${String(err).slice(0, 160)}`)
+    : undefined;
+  if (inboxId) console.log('[content] TikTok inbox status', post.id, inboxId, tiktokInbox);
+
   return (
     <>
       <div className="flex items-center gap-2 text-xs text-white/60"><Link href="/dashboard/content" className="hover:text-white">← Content</Link><span>/</span><span>{post.id}</span></div>
@@ -54,6 +68,7 @@ export default async function EditPost({ params }: { params: Promise<{ id: strin
           stitchDisabled: creator.stitch_disabled, maxSec: creator.max_video_post_duration_sec,
         } : null,
         linkedinName: li?.name, linkedinDays: li && !li.expired ? li.daysLeft : null,
+        tiktokInbox,
         tiktokApproved: await tiktokApproved(), qstash: demo || qstashReady(),
         links: Object.fromEntries(CHANNELS.map((c) => [c, trackedLink(post.id, c)])) as Record<(typeof CHANNELS)[number], string>,
         quickTimes: [...FUNNEL.content.defaultTimes], usTz: FUNNEL.content.usTz, firstComment: FUNNEL.content.linkedinFirstComment, ai: demo || aiReady(),

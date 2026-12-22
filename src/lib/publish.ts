@@ -6,7 +6,7 @@
 import { get, del } from '@vercel/blob';
 import { getPost, savePost, rollUp, trackedLink, preflight, CHANNELS, CHANNEL_LABEL, type ChannelKey, type ContentPost } from '@/lib/content';
 import { publishPost as linkedinPost, commentOnPost, postUrl } from '@/lib/linkedin';
-import { publishVideo as tiktokPost, uploadToInbox } from '@/lib/tiktok';
+import { publishVideo as tiktokPost, uploadToInbox, publishStatus, type PublishStatus } from '@/lib/tiktok';
 import { publishToInstagram } from '@/lib/instagram';
 import { getCampaigns, saveCampaigns } from '@/lib/campaigns';
 import { mediaLink } from '@/lib/mediaLink';
@@ -68,6 +68,12 @@ async function holdInInbox(p: ContentPost, buf: () => Promise<Buffer>): Promise<
   if (p.channels.tiktok.inboxId) return { status: 'drafted', error: IN_INBOX };
   try {
     const inboxId = await uploadToInbox(await buf());
+    // Sending the bytes is not proof it arrived: ask TikTok what it did with the upload before calling it drafted.
+    const landed = await inboxOutcome(inboxId);
+    console.log('[publish] TikTok inbox upload', p.id, inboxId, landed.status, landed.fail_reason ?? '');
+    if (landed.status === 'FAILED') {
+      return { status: 'held', error: `Held. TikTok took the upload but rejected it for your drafts: ${landed.fail_reason ?? 'no reason given'}` };
+    }
     // The inbox upload carries no caption, so send it to his phone to copy (tap the block in Telegram) and paste.
     const caption = p.channels.tiktok.caption.trim();
     await notify({
@@ -78,8 +84,19 @@ async function holdInInbox(p: ContentPost, buf: () => Promise<Buffer>): Promise<
     }).catch((err) => console.error('[publish] TikTok drafts ping failed', err));
     return { status: 'drafted', error: IN_INBOX, patch: { inboxId } };
   } catch (err) {
+    console.error('[publish] TikTok inbox upload failed', p.id, err);
     return { status: 'held', error: `Held, and it could not be sent to your TikTok drafts: ${(err instanceof Error ? err.message : String(err)).slice(0, 240)}` };
   }
+}
+/** TikTok processes an inbox upload after the bytes land: wait up to ~40s for 'sent to inbox' or a failure. */
+async function inboxOutcome(publishId: string): Promise<PublishStatus> {
+  let last: PublishStatus = { status: 'UNKNOWN' };
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 5000));
+    last = await publishStatus(publishId).catch((err) => ({ status: 'UNKNOWN', fail_reason: String(err).slice(0, 160) }));
+    if (last.status !== 'PROCESSING_UPLOAD' && last.status !== 'UNKNOWN') break;
+  }
+  return last;
 }
 const IN_INBOX = 'In your TikTok inbox as a draft. Open the TikTok app, tap the notification, paste the caption and post it there.';
 

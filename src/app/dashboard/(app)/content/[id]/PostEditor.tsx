@@ -20,6 +20,8 @@ type Ctx = {
   tiktokApproved: boolean; qstash: boolean; links: Record<ChannelKey, string>; quickTimes: string[]; usTz: string; firstComment: boolean; ai: boolean;
   /** Short-lived signed link to the stored video/image, so it can be watched here before scheduling. */
   previewUrl?: string;
+  /** What TikTok says happened to the video sent to his inbox, asked on page load. */
+  tiktokInbox?: string;
 };
 
 const LABEL: Record<ChannelKey, string> = { linkedin: 'LinkedIn', instagram: 'Instagram', tiktok: 'TikTok' };
@@ -418,10 +420,11 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
                 </>
               )}
 
-              {(ch.url || ch.error || ch.status === 'failed' || ch.status === 'held') && (
+              {(ch.url || ch.error || ch.status === 'failed' || ch.status === 'held' || (c === 'tiktok' && ctx.tiktokInbox)) && (
                 <div className="mt-auto pt-2 border-t border-white/[0.06] flex flex-col gap-1.5 text-xs">
                   {ch.url && <a href={ch.url} target="_blank" rel="noopener noreferrer" className="text-emerald-300 hover:text-white">Open on {LABEL[c]} ↗</a>}
                   {ch.error && <p className="text-rose-300/90">{ch.error}</p>}
+                  {c === 'tiktok' && ctx.tiktokInbox && <p className="text-violet-200/90">{ctx.tiktokInbox}</p>}
                   {ch.status === 'failed' && <button disabled={busy} onClick={() => act(() => retryContentChannel(post.id, c), `${LABEL[c]}: retried.`)} className="self-start text-[#ff8a6d] hover:text-white disabled:opacity-40">Retry {LABEL[c]}</button>}
                   {ch.status === 'held' && <button disabled={busy} onClick={() => act(() => discardHeldTikTok(post.id), 'Removed from the TikTok queue.')} className="self-start text-white/60 hover:text-rose-300 disabled:opacity-40">Don’t send to TikTok</button>}
                 </div>
