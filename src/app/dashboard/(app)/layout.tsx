@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { DASH_COOKIE, validSession } from '@/lib/dashAuth';
+import { DASH_COOKIE, sessionRole } from '@/lib/dashAuth';
 import { FUNNEL } from '@/config/funnel';
 import { SideNav, BottomNav } from '@/components/dashboard/Nav';
 import { RefreshButton } from '@/components/dashboard/client';
@@ -43,7 +43,8 @@ async function UndoLive() {
 }
 
 export default async function OpsLayout({ children }: { children: React.ReactNode }) {
-  if (!(await validSession((await cookies()).get(DASH_COOKIE)?.value))) redirect('/dashboard/login');
+  const role = await sessionRole((await cookies()).get(DASH_COOKIE)?.value);
+  if (!role) redirect('/dashboard/login');
   // Money needs a Stripe read key; until it's set the page is a setup card, so it stays out of the nav.
   const hide = connected.stripe() ? [] : ['/dashboard/money'];
   return (
@@ -67,6 +68,11 @@ export default async function OpsLayout({ children }: { children: React.ReactNod
             <div className="hidden md:flex items-center gap-2 ml-auto"><RefreshButton /><AskButton /></div>
           </div>
         </header>
+        {role === 'viewer' && (
+          <p role="status" className="border-b border-amber-300/20 bg-amber-300/10 px-4 md:px-8 py-2 text-[13px] text-amber-100">
+            Look-only login. You can open every page, but nothing can be changed, sent or posted from here.
+          </p>
+        )}
         <main className="flex-1 max-w-[1320px] w-full px-4 md:px-8 pt-6 pb-28 md:pb-12 flex flex-col gap-6">{children}</main>
       </div>
       <Suspense fallback={<BottomNav hide={hide} />}><BottomNavLive hide={hide} /></Suspense>

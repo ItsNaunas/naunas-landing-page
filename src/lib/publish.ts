@@ -7,7 +7,7 @@ import { get, del } from '@vercel/blob';
 import { getPost, savePost, rollUp, trackedLink, preflight, CHANNELS, CHANNEL_LABEL, type ChannelKey, type ContentPost } from '@/lib/content';
 import { publishPost as linkedinPost, commentOnPost, postUrl } from '@/lib/linkedin';
 import { publishVideo as tiktokPost, uploadToInbox, publishStatus, type PublishStatus } from '@/lib/tiktok';
-import { publishToInstagram } from '@/lib/instagram';
+import { publishToInstagram, publishIgStory } from '@/lib/instagram';
 import { getCampaigns, saveCampaigns } from '@/lib/campaigns';
 import { mediaLink } from '@/lib/mediaLink';
 import { notify, line, esc } from '@/lib/alert';
@@ -56,7 +56,14 @@ async function runInstagram(p: ContentPost): Promise<Outcome> {
     const camp = list.find((x) => x.id === c.campaignId);
     if (camp && camp.postIds.length) { camp.postIds = [...new Set([...camp.postIds, mediaId])]; await saveCampaigns(list); }
   }
-  return { status: 'posted', url: permalink, patch: { mediaId } };
+  // The reel is out. The story teaser is a bonus: if it fails, the post still counts as posted and says why.
+  let error: string | undefined;
+  let storyId: string | undefined;
+  if (c.story && !c.storyOff && !c.storyId) {
+    try { storyId = await publishIgStory(mediaLink(c.story.path)); }
+    catch (err) { console.error('[publish] Instagram story failed', p.id, err); error = `Posted, but the story teaser failed: ${(err instanceof Error ? err.message : String(err)).slice(0, 200)}`; }
+  }
+  return { status: 'posted', url: permalink, error, patch: { mediaId, ...(storyId ? { storyId } : {}) } };
 }
 
 /**
@@ -172,6 +179,7 @@ export async function runPost(id: string, opts: { only?: ChannelKey[]; expectSch
   // Our copy of the media is only needed while something may still be sent (failed → Retry, held → later).
   const pending = CHANNELS.some((c) => p.channels[c].enabled && ['failed', 'held', 'ready', 'scheduled'].includes(p.channels[c].status));
   if (!pending && p.master.media) await del(p.master.media.path).catch(() => {});
+  if (!pending && p.channels.instagram.story) await del(p.channels.instagram.story.path).catch(() => {});
 
   const results = targets.map((c) => ({ c, ...p.channels[c] }));
   const posted = results.filter((r) => r.status === 'posted').length;

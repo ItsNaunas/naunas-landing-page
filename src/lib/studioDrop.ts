@@ -27,7 +27,7 @@ export async function suggestSlot(): Promise<Date> {
 
 /** Captions written in the studio (edits/<name>/caption.md). When given, they are used as-is and the AI doesn't write any. */
 export type StudioCaptions = { linkedin?: { text: string; firstComment?: string }; instagram?: string; tiktok?: string };
-export type Drop = { media: Media; idea?: string; transcript?: string; layer?: string; industry?: string; captions?: StudioCaptions };
+export type Drop = { media: Media; story?: Media; idea?: string; transcript?: string; layer?: string; industry?: string; captions?: StudioCaptions };
 
 /**
  * Replace the written captions on a studio draft that is still a draft (the studio rewrote edits/<name>/caption.md).
@@ -47,9 +47,39 @@ export async function recaptionFromStudio(id: string, cap: StudioCaptions): Prom
   return { ok: true, changed };
 }
 
+/** Send a post's TikTok caption to his Telegram as a tap-to-copy block (for pasting into the TikTok app). */
+export async function pingCaption(id: string): Promise<{ ok: true; changed: string[] } | { error: string }> {
+  const { getPost } = await import('@/lib/content');
+  const p = await getPost(id);
+  if (!p) return { error: 'Post not found' };
+  const caption = p.channels.tiktok.caption.trim();
+  if (!caption) return { error: 'This post has no TikTok caption.' };
+  const { notify, line, esc } = await import('@/lib/alert');
+  await notify({
+    level: 'ok', title: 'TikTok caption',
+    lines: [line('🎬', 'Post', p.master.idea.slice(0, 80) || p.master.media?.name || p.id), `📋 <b>Caption</b> (tap to copy)\n<pre>${esc(caption.slice(0, 2200))}</pre>`],
+    next: 'Paste it into TikTok when you post the video.',
+  });
+  return { ok: true, changed: ['telegram'] };
+}
+
+/** Attach (or replace) the story teaser clip on a studio post that Instagram has not posted yet. */
+export async function attachStory(id: string, story: Media): Promise<{ ok: true; changed: string[] } | { error: string }> {
+  const { getPost } = await import('@/lib/content');
+  const p = await getPost(id);
+  if (!p) return { error: 'Post not found' };
+  if (p.source !== 'studio' || p.channels.instagram.status === 'posted') return { error: 'Only a studio post Instagram has not posted yet can take a story clip.' };
+  const old = p.channels.instagram.story?.path;
+  p.channels.instagram.story = story;
+  await savePost(p);
+  if (old && old !== story.path) { const { del } = await import('@vercel/blob'); await del(old).catch(() => {}); }
+  return { ok: true, changed: ['story'] };
+}
+
 export async function createFromStudio(d: Drop) {
   const p = newPost((d.idea ?? '').slice(0, 5000));
   p.master.media = d.media;
+  if (d.story) p.channels.instagram.story = d.story;
   if (d.transcript) p.master.transcript = d.transcript.slice(0, 50_000);
   p.source = 'studio';
   const { LAYERS, INDUSTRIES } = await import('@/config/contentStrategy');

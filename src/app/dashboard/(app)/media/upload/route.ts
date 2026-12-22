@@ -1,6 +1,6 @@
 import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { NextResponse, type NextRequest } from 'next/server';
-import { DASH_COOKIE, validSession } from '@/lib/dashAuth';
+import { DASH_COOKIE, ownerSession } from '@/lib/dashAuth';
 
 // Issues a short-lived token so the browser uploads media straight to the private Blob store (Vercel
 // functions can't take bodies over 4.5 MB). The publish actions (TikTok, LinkedIn) read it server-side
@@ -13,7 +13,7 @@ const RULES: Record<string, string[]> = {
 };
 
 export async function POST(req: NextRequest) {
-  if (!(await validSession(req.cookies.get(DASH_COOKIE)?.value))) return NextResponse.json({ error: 'Signed out' }, { status: 401 });
+  if (!(await ownerSession(req.cookies.get(DASH_COOKIE)?.value))) return NextResponse.json({ error: 'Signed out' }, { status: 401 });
   const body = (await req.json()) as HandleUploadBody;
   try {
     const json = await handleUpload({

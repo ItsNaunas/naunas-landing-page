@@ -3,7 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath, updateTag } from 'next/cache';
-import { DASH_COOKIE, DASH_MAX_AGE, passwordMatches, sessionToken, validSession } from '@/lib/dashAuth';
+import { DASH_COOKIE, DASH_MAX_AGE, passwordMatches, viewPasswordMatches, sessionToken, viewToken, sessionRole } from '@/lib/dashAuth';
 import { storeReady } from '@/lib/store';
 import { startSearch, syncSearches, ingestDrafts, getProspects, saveProspects, getSettings, saveSettings, type ProspectStatus, type Prospect } from '@/lib/outreach';
 import { setDealStage, addNote, updateContact } from '@/lib/hubspot';
@@ -16,8 +16,9 @@ import type { ContentPost, ChannelKey, Issue } from '@/lib/content';
 export async function login(_prev: string | null, form: FormData): Promise<string | null> {
   const pw = String(form.get('password') ?? '');
   if (!process.env.DASHBOARD_PASSWORD) return 'The dashboard isn’t set up yet (DASHBOARD_PASSWORD missing).';
-  if (!(await passwordMatches(pw))) return 'Wrong password.';
-  (await cookies()).set(DASH_COOKIE, (await sessionToken())!, {
+  const owner = await passwordMatches(pw);
+  if (!owner && !(await viewPasswordMatches(pw))) return 'Wrong password.';
+  (await cookies()).set(DASH_COOKIE, (owner ? await sessionToken() : await viewToken())!, {
     httpOnly: true, secure: true, sameSite: 'lax', path: '/dashboard', maxAge: DASH_MAX_AGE,
   });
   redirect('/dashboard');
@@ -28,8 +29,14 @@ export async function logout() {
   redirect('/dashboard/login');
 }
 
+/**
+ * Every action in this file changes, sends or spends something, so every one needs the owner. A look-only visitor
+ * (DASHBOARD_VIEW_PASSWORD) is stopped here, before anything runs.
+ */
 async function requireSession() {
-  if (!(await validSession((await cookies()).get(DASH_COOKIE)?.value))) redirect('/dashboard/login');
+  const role = await sessionRole((await cookies()).get(DASH_COOKIE)?.value);
+  if (!role) redirect('/dashboard/login');
+  if (role !== 'owner') throw new Error('This is a look-only login. Nothing can be changed, sent or posted from it.');
 }
 
 /** Remember what a one-click action is about to change, for the Undo bar (lib/undo). Never blocks the action. */
@@ -417,6 +424,8 @@ export async function saveContentPost(input: Pick<ContentPost, 'id' | 'master' |
     const keep = { status: cur.status, url: cur.url, error: cur.error, attempts: cur.attempts, postedAt: cur.postedAt };
     if (cur.status === 'posted' || cur.status === 'drafted' || cur.status === 'publishing') continue;
     const next = { ...cur, ...input.channels[c], ...keep } as typeof cur;
+    // The story clip is set by the studio drop, never by the editor (only its on/off switch is).
+    if (c === 'instagram') Object.assign(next, { story: p.channels.instagram.story, storyId: p.channels.instagram.storyId });
     if (next.enabled && (keep.status === 'off' || !keep.status)) next.status = 'ready';
     if (!next.enabled) next.status = 'off';
     (p.channels as Record<string, unknown>)[c] = next;
@@ -545,6 +554,7 @@ export async function deleteContentDraft(id: string): Promise<ContentResult> {
   if (CHANNELS.some((c) => ['posted', 'publishing'].includes(p.channels[c].status))) return { error: 'Published posts are kept as a record.' };
   if (p.qstashMessageId) { const { cancelScheduled } = await import('@/lib/qstash'); await cancelScheduled(p.qstashMessageId).catch(() => {}); }
   if (p.master.media) { const { del } = await import('@vercel/blob'); await del(p.master.media.path).catch(() => {}); }
+  if (p.channels.instagram.story) { const { del } = await import('@vercel/blob'); await del(p.channels.instagram.story.path).catch(() => {}); }
   await deletePost(id);
   revalidatePath('/dashboard/content');
   return {};

@@ -77,6 +77,24 @@ export async function publishToInstagram(kind: 'video' | 'image', mediaUrl: stri
   return { mediaId, permalink };
 }
 
+/**
+ * Post a video to his story (60s max). The API can't add the 'reel' sticker or a link, so this is a teaser people
+ * watch, not something they tap through.
+ */
+export async function publishIgStory(videoUrl: string, maxWaitMs = 120_000) {
+  const uid = await igUserId();
+  const { id: container } = await ig<{ id: string }>(`/${uid}/media`, { method: 'POST', body: JSON.stringify({ media_type: 'STORIES', video_url: videoUrl }) });
+  const until = Date.now() + maxWaitMs;
+  for (;;) {
+    const s = await ig<{ status_code?: string; status?: string }>(`/${container}?fields=status_code,status`);
+    if (s.status_code === 'FINISHED') break;
+    if (s.status_code === 'ERROR' || s.status_code === 'EXPIRED') throw new Error(`Instagram couldn't process the story: ${s.status ?? s.status_code}`);
+    if (Date.now() > until) throw new Error('Instagram was still processing the story clip.');
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  return (await ig<{ id: string }>(`/${uid}/media_publish`, { method: 'POST', body: JSON.stringify({ creation_id: container }) })).id;
+}
+
 /** Whole-word, any-case keyword match ("leak", "LEAK!", "send me the map"). */
 export function hasKeyword(text: string, keywords: readonly string[]) {
   return keywords.some((k) => new RegExp(`\\b${k}\\b`, 'i').test(text));

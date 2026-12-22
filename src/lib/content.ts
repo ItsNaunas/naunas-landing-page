@@ -18,7 +18,11 @@ export type PostStatus = 'draft' | 'scheduled' | 'publishing' | 'done' | 'partia
 
 type Common = { enabled: boolean; status: ChannelStatus; url?: string; error?: string; attempts: number; postedAt?: string };
 export type LinkedInChannel = Common & { text: string; visibility: 'PUBLIC' | 'CONNECTIONS'; firstComment: string; urn?: string };
-export type InstagramChannel = Common & { caption: string; campaignId?: string; mediaId?: string };
+export type InstagramChannel = Common & {
+  caption: string; campaignId?: string; mediaId?: string;
+  /** A short teaser clip (60s max, made by the studio) posted to his story right after the reel, unless storyOff. */
+  story?: Media; storyOff?: boolean; storyId?: string;
+};
 export type TikTokChannel = Common & {
   caption: string; privacy: string; allowComment: boolean; allowDuet: boolean; allowStitch: boolean;
   yourBrand: boolean; brandedContent: boolean; publishId?: string;

@@ -371,6 +371,12 @@ export function PostEditor({ initial, ctx }: { initial: ContentPost; ctx: Ctx })
 
                   {c === 'instagram' && (
                     <>
+                      {post.channels.instagram.story && (
+                        <label className="flex items-center gap-2 text-xs text-white/75">
+                          <input type="checkbox" className={box} disabled={chLocked} checked={!post.channels.instagram.storyOff} onChange={(e) => setCh('instagram', { storyOff: !e.target.checked })} />
+                          {post.channels.instagram.storyId ? 'Story teaser posted' : `Also post the ${Math.round(post.channels.instagram.story.durationSec ?? 15)}s teaser to my story, right after the reel`}
+                        </label>
+                      )}
                       <select aria-label="Instagram keyword campaign" disabled={chLocked} value={post.channels.instagram.campaignId ?? ''} onChange={(e) => setCh('instagram', { campaignId: e.target.value || undefined })} className={`${field} [&>option]:bg-[#161616]`}>
                         <option value="">Keyword campaign: default (all posts)</option>
                         {ctx.campaigns.map((k) => <option key={k.id} value={k.id}>{k.name} · {k.keywords.join(', ')}</option>)}

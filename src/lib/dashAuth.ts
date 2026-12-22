@@ -1,4 +1,4 @@
-// /dashboard login (env DASHBOARD_PASSWORD). The cookie holds an HMAC derived from the password, not the
+// /dashboard login (env DASHBOARD_PASSWORD; DASHBOARD_VIEW_PASSWORD is an optional second, look-only login). The cookie holds an HMAC derived from the password, not the
 // password, so changing DASHBOARD_PASSWORD signs everyone out. Web Crypto only, so it runs in the proxy too.
 
 export const DASH_COOKIE = 'naunas_dash';
@@ -22,9 +22,40 @@ function sameLength(a: string, b: string) {
   return diff === 0;
 }
 
-export async function validSession(cookie?: string): Promise<boolean> {
+/**
+ * The look-only login (env DASHBOARD_VIEW_PASSWORD): sees every page with the real data, can change nothing.
+ * Its cookie is tied to both passwords, so changing either one signs look-only visitors out.
+ */
+export async function viewToken(): Promise<string | null> {
+  const pw = process.env.DASHBOARD_PASSWORD;
+  const view = process.env.DASHBOARD_VIEW_PASSWORD;
+  return pw && view && view !== pw ? hmac(pw, `naunas-dashboard-view-v1:${view}`) : null;
+}
+
+export type DashRole = 'owner' | 'viewer';
+
+/** Who this cookie belongs to: the owner, a look-only visitor, or nobody. */
+export async function sessionRole(cookie?: string): Promise<DashRole | null> {
+  if (!cookie) return null;
   const token = await sessionToken();
-  return !!token && !!cookie && sameLength(cookie, token);
+  if (token && sameLength(cookie, token)) return 'owner';
+  const view = await viewToken();
+  return view && sameLength(cookie, view) ? 'viewer' : null;
+}
+
+/** Signed in at all (owner or look-only): enough to read pages. Anything that changes or sends needs ownerSession. */
+export async function validSession(cookie?: string): Promise<boolean> {
+  return (await sessionRole(cookie)) !== null;
+}
+
+export async function ownerSession(cookie?: string): Promise<boolean> {
+  return (await sessionRole(cookie)) === 'owner';
+}
+
+export async function viewPasswordMatches(input: string): Promise<boolean> {
+  const pw = process.env.DASHBOARD_PASSWORD;
+  const view = process.env.DASHBOARD_VIEW_PASSWORD;
+  return !!pw && !!view && view !== pw && sameLength(await hmac(pw, input), await hmac(pw, view));
 }
 
 export async function passwordMatches(input: string): Promise<boolean> {
